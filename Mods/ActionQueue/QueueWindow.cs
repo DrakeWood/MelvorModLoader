@@ -177,7 +177,8 @@ public sealed class QueueWindow
     Game? _game;
     List<(GameEntity Entity, ActionComponent Action)> _skills = new();
     List<Item> _items = new();
-    List<string> _levelSkills = new();
+    /// <summary>The level goal's choices: the key a goal keeps, the words shown, the name saved with it (0.18.0: also techniques).</summary>
+    List<string> _levelSkills = new(), _levelLabels = new(), _levelNames = new();
     bool _syncing;
     Until _lastKind;
     double _amountLeft = 5, _amountOther = 1000;   // "only N left" keeps its own number, apart from the other goals
@@ -342,6 +343,9 @@ public sealed class QueueWindow
         _item.Control.CustomMinimumSize = new Vector2(280, 0);
         until.AddChild(_item.Control);
         until.AddChild(_levelPick);
+        // (an Agility technique goes up to its own cap, 40, not a skill's: a higher goal would never be reached)
+        _levelPick.ItemSelected += i => CapLevelAmount(_amount, i);
+        foreach (GoalRow r in _ors) r.Level.ItemSelected += i => CapLevelAmount(r.Amount, i);
         foreach (OptionButton nodes in _ors.Select(r => r.Node).Prepend(_nodePick))
         {
             nodes.AddItem(Step.NodeKind("minor", "minor"));
@@ -553,7 +557,7 @@ public sealed class QueueWindow
         _stopItem.Control.TooltipText = Lang.T("window.click_type_search", "Click and type to search.");
         _stopItem.Picked += _ => { if (!_syncing) ApplyStop(); };
         stopRow.AddChild(_stopItem.Control);
-        _stopLevel.ItemSelected += _ => { if (!_syncing) ApplyStop(); };
+        _stopLevel.ItemSelected += i => { if (_syncing) return; CapLevelAmount(_stopAmount, i); ApplyStop(); };
         stopRow.AddChild(_stopLevel);
         // (narrower than 0.12's 480 to leave room for the stop's timing; it takes what a wider window gives)
         _stopTask.Control.CustomMinimumSize = new Vector2(300, 0);
@@ -732,6 +736,43 @@ public sealed class QueueWindow
         Label label = Style.Label(text, Style.Muted);
         label.CustomMinimumSize = new Vector2(width, 0);
         return label;
+    }
+
+    /// <summary>
+    /// The level goal's lists (0.18.0): every skill, and right after Agility its techniques. What a goal keeps is the key
+    /// (a skill: its name, as before; a technique: "technique:" and its id), shown with its own words, and saved with the
+    /// technique's name for when it cannot be read.
+    /// </summary>
+    void FillLevelChoices(Game game)
+    {
+        _levelSkills = new List<string>();
+        _levelLabels = new List<string>();
+        _levelNames = new List<string>();
+        var techniques = Techniques.All(game);
+        foreach (var skill in game.LeveledEntities)
+        {
+            string name = skill.DisplayName.Text;
+            _levelSkills.Add(name); _levelLabels.Add(name); _levelNames.Add(name);
+            if (skill.Id != Techniques.AgilityId) continue;
+            foreach (var t in techniques) { _levelSkills.Add(t.Key); _levelLabels.Add(t.Label); _levelNames.Add(t.Name); }
+            techniques.Clear();
+        }
+        foreach (var t in techniques) { _levelSkills.Add(t.Key); _levelLabels.Add(t.Label); _levelNames.Add(t.Name); }
+    }
+
+    /// <summary>A level goal's subject from the list's entry: the key, and the name kept with it.</summary>
+    void SetLevelSubject(Goal goal, int index)
+    {
+        goal.Subject = _levelSkills[index];
+        goal.SubjectName = _levelNames[index];
+    }
+
+    /// <summary>With a technique picked: the number goes no higher than the technique's cap.</summary>
+    void CapLevelAmount(SpinBox amount, long index)
+    {
+        if (_game == null || index < 0 || index >= _levelSkills.Count || !Techniques.Is(_levelSkills[(int)index])) return;
+        int cap = Techniques.Cap(_game, _levelSkills[(int)index]);
+        if (cap > 0 && amount.Value > cap) amount.Value = cap;
     }
 
     static void Fill(OptionButton pick, IEnumerable<string> names, int select = 0)
@@ -1038,7 +1079,7 @@ public sealed class QueueWindow
             _game = game;
             _usedUp = Queue.UsedUpToolbeltItems(game);
             _skills = Targets.Skills(game);
-            _levelSkills = game.LeveledEntities.Select(s => s.DisplayName.Text).ToList();
+            FillLevelChoices(game);
             Fill(_skillPick, _skills.Select(s => s.Entity.DisplayName.Text).Append(SellChoice).Append(EquipChoice).Append(SwitchChoice));
             Fill(_idleSkill, _skills.Select(s => s.Entity.DisplayName.Text).Prepend(Lang.T("window.nothing", "Nothing")));
             // the skills that eat food: the fight first, as the game's own bank lists them
@@ -1055,9 +1096,9 @@ public sealed class QueueWindow
             // "the food runs out" or the astrology goals in them)
             FillKinds(_untilPick, withStops: true);
             FillOrKinds();
-            Fill(_levelPick, _levelSkills);
-            foreach (GoalRow r in _ors) Fill(r.Level, _levelSkills);
-            Fill(_stopLevel, _levelSkills);
+            Fill(_levelPick, _levelLabels);
+            foreach (GoalRow r in _ors) Fill(r.Level, _levelLabels);
+            Fill(_stopLevel, _levelLabels);
             _tasksFor = "";   // another character: its own first task
             _makeable = Planner.Makeable(game);
             _target.SetEntries(new List<PickEntry<Target>>());
@@ -1226,7 +1267,7 @@ public sealed class QueueWindow
             // A task this game does not have (shown as such): it stays the stop's task.
             else if (old is { Until: Until.Mastery } && _stopTask.SelectedKey == old.Subject) { goal.Subject = old.Subject; goal.SubjectName = old.SubjectName; }
         }
-        else if (_stopLevel.Selected >= 0 && _stopLevel.Selected < _levelSkills.Count) goal.Subject = goal.SubjectName = _levelSkills[_stopLevel.Selected];
+        else if (_stopLevel.Selected >= 0 && _stopLevel.Selected < _levelSkills.Count) SetLevelSubject(goal, _stopLevel.Selected);
         else if (old is { Until: Until.Level } && !_levelSkills.Contains(old.Subject)) { goal.Subject = old.Subject; goal.SubjectName = old.SubjectName; }
         if (goal.Subject == "")
         {
@@ -1346,7 +1387,7 @@ public sealed class QueueWindow
             if (_stopPick.GetItemId(i) == (kind == null ? NeverId : (int)kind.Value)) { _stopPick.Select(i); StopKindShown(fresh: true); ApplyStop(fresh: true); return; }
     }
     public bool ChooseStopItem(string itemId) { bool ok = _stopItem.Select(itemId); if (ok) ApplyStop(); return ok; }
-    public void ChooseStopLevel(string skill) { int at = _levelSkills.IndexOf(skill); if (at >= 0) { _stopLevel.Select(at); ApplyStop(); } }
+    public void ChooseStopLevel(string skill) { int at = _levelSkills.IndexOf(skill); if (at >= 0) { _stopLevel.Select(at); CapLevelAmount(_stopAmount, at); ApplyStop(); } }
     public void SetStopAmount(double value) => _stopAmount.Value = value;
     public bool ChooseStopTask(string id) { bool ok = _stopTask.Select(id); if (ok) ApplyStop(); return ok; }
     /// <summary>The stop row's task ("" when the task list is not shown).</summary>
@@ -1842,6 +1883,17 @@ public sealed class QueueWindow
     public void ChooseUntil(Until kind) { _untilPick.Select(_untilPick.GetItemIndex((int)kind)); UntilChanged(); }
     public double AmountShown => _amount.Value;
     public void SetAmount(double value) => _amount.Value = value;
+    /// <summary>For tests: the level goal's choices as "key|words shown" (0.18.0: skills and Agility's techniques).</summary>
+    public List<string> LevelChoices => _levelSkills.Select((key, i) => $"{key}|{_levelLabels[i]}").ToList();
+    /// <summary>For tests: picking a level choice by its key, as a click does (a technique caps the number).</summary>
+    public bool ChooseLevel(string key)
+    {
+        int at = _levelSkills.IndexOf(key);
+        if (at < 0) return false;
+        _levelPick.Select(at);
+        CapLevelAmount(_amount, at);
+        return true;
+    }
 
     /// <summary>For tests: choose a skill and one of its actions the way the two lists do (a list key or a target id).</summary>
     public bool Choose(string entityId, string targetId)
@@ -2273,18 +2325,15 @@ public sealed class QueueWindow
             targetId = _target.Selected?.Value.Id ?? "";
             targetName = _target.Selected?.Value.Name ?? "";
             bool fight = entity == "MelvorBase:Combat";
-            // The target, and what it makes: a task "catch Raw Shark" is one for the spot where sharks are caught.
-            var ids = new List<string>();
-            if (targetId != "")
-            {
-                ids.Add(targetId);
-                try { if (_target.Selected is { } chosen && Targets.Product(action, chosen.Value) is { } made) ids.Add(made.Id); } catch { }
-            }
+            // The target, and what it makes: a task "catch Raw Shark" is one for the spot where sharks are caught. A
+            // recipe also by its groups and materials (0.18.0): "Create 500 Copper Gear Melee Weapons" for a Copper Sword.
+            var refs = new Mastery.StepRefs();
+            if (targetId != "" && _target.Selected is { } chosen) refs = Mastery.RefsFor(action, chosen.Value);
             string forNow = $"{entity}|{targetId}";
             if (forNow == _tasksFor && !_tasksStale) return;   // nothing new to show
-            foreach (Mastery.Task t in Mastery.For(entity, ids))
+            foreach (Mastery.Task t in Mastery.For(entity, refs))
             {
-                bool mine = Mastery.IsFor(t, ids);
+                bool mine = Mastery.Rank(t, refs) > 0;
                 string progress = Mastery.ProgressText(t), text = t.Text;
                 if (first == "" && mine && !t.Done) first = t.Id;
                 entries.Add(new PickEntry<string>(t.Id, text, t.Id,
@@ -2459,8 +2508,8 @@ public sealed class QueueWindow
         }
         else if (kind == Until.Level)
         {
-            if (level.Selected < 0) return false;
-            goal.Subject = goal.SubjectName = _levelSkills[level.Selected];
+            if (level.Selected < 0 || level.Selected >= _levelSkills.Count) return false;
+            SetLevelSubject(goal, level.Selected);
         }
         else if (kind == Until.Nodes)
             goal.Subject = goal.SubjectName = node.Selected == 1 ? "major" : "minor";

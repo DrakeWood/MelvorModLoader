@@ -213,7 +213,7 @@ public sealed class Step : IGoal
         Until.Made => Lang.F("goal.made", "until {amount:N0} more {item} are made", ("amount", amount), ("item", subjectName)),
         Until.ItemLeft => amount <= 0 ? Lang.F("goal.item_left_none", "until no {item} is left in the bank", ("item", subjectName))
             : Lang.F("goal.item_left", "until only {amount:N0} {item} are left in the bank", ("amount", amount), ("item", subjectName)),
-        Until.Level => Lang.F("goal.level", "until {skill} level {amount:0}", ("skill", subjectName), ("amount", amount)),
+        Until.Level => Lang.F("goal.level", "until {skill} level {amount:0}", ("skill", Techniques.NameFor(subject, subjectName)), ("amount", amount)),
         Until.Minutes => Lang.P("goal.minutes", amount, "for {count:0.#} minute", "for {count:0.#} minutes"),
         Until.Times => Lang.P("goal.times", amount, "once", "{count:N0} times"),
         Until.Spent => Lang.F("goal.spent", "until {amount:N0} {item} are used up", ("amount", amount), ("item", subjectName)),
@@ -381,6 +381,8 @@ public static class Queue
     static string FilePath => Path.Combine(Dir, "queue.json");
 
     static Game? s_game;
+    /// <summary>The game the queue is bound to (null before a character is loaded).</summary>
+    internal static Game? CurrentGame => s_game;
     static string s_character = "";
     static string s_saveId = "";
     static Dictionary<string, Item> s_items = new();
@@ -505,7 +507,7 @@ public static class Queue
     public static string StopText(Goal g) => g.Until switch
     {
         Until.Item => Lang.F("queue.you_have_bank", "you have {amount:N0} {subjectName} in the bank", ("amount", g.Amount), ("subjectName", g.SubjectName)),
-        Until.Level => Lang.F("queue.reaches_level", "{subjectName} reaches level {amount:0}", ("subjectName", g.SubjectName), ("amount", g.Amount)),
+        Until.Level => Lang.F("queue.reaches_level", "{subjectName} reaches level {amount:0}", ("subjectName", Techniques.NameFor(g.Subject, g.SubjectName)), ("amount", g.Amount)),
         Until.ItemLeft => g.Amount <= 0 ? Lang.F("queue.no_left_bank", "no {subjectName} is left in the bank", ("subjectName", g.SubjectName)) : Lang.F("queue.only_left_bank", "only {amount:N0} {subjectName} are left in the bank", ("amount", g.Amount), ("subjectName", g.SubjectName)),
         Until.Mastery => Lang.F("queue.mastery_task_complete", "the mastery task \"{task}\" is complete", ("task", Mastery.NameOf(g.Subject, g.SubjectName))),
         _ => g.Text,
@@ -549,7 +551,7 @@ public static class Queue
     {
         Until.Item => Owned(game, g) >= g.Amount,
         Until.ItemLeft => Owned(game, g) <= g.Amount,
-        Until.Level => Level(game, g) >= g.Amount,
+        Until.Level => LevelReached(game, g),
         Until.Mastery => Mastery.Find(g.Subject) is { Done: true },
         _ => false,
     };
@@ -1454,6 +1456,7 @@ public static class Queue
             foreach (Step step in steps)
             {
                 if (Goals(step).Any(g => g.Until == Until.Mastery && Mastery.Find(g.Subject) == null)) continue;   // a mastery task it does not have
+                if (Goals(step).Any(g => g.Until == Until.Level && Techniques.Is(g.Subject) && Techniques.Find(s_game, g.Subject) == null)) continue;   // a technique it does not have
                 if (step.IsSell) { if (ItemOf(s_game, step.TargetId) != null) known++; continue; }
                 if (step.IsSwitch) { known++; continue; }   // (a name: checked when its turn comes)
                 // food for a skill: the food, and a skill of this game that eats; "until the food runs out": a skill that eats
@@ -1476,7 +1479,8 @@ public static class Queue
         {
             bool missing = s_game != null && kept.Until switch
             {
-                Until.Level => !s_game.LeveledEntities.Any(s => s.DisplayName.Text == kept.Subject),
+                Until.Level => Techniques.Is(kept.Subject) ? Techniques.Find(s_game, kept.Subject) == null
+                    : !s_game.LeveledEntities.Any(s => s.DisplayName.Text == kept.Subject),
                 Until.Mastery => Mastery.Find(kept.Subject) == null,
                 _ => ItemOf(s_game, kept.Subject) == null,
             };
@@ -2173,6 +2177,12 @@ public static class Queue
         if (!step.Ran && step.Run != RunState.Waiting)
             foreach (Goal orTask in step.Others.Where(g => g.Until == Until.Mastery && Mastery.Find(g.Subject) == null))
                 Trace($"{Number(step)}: a goal of it waits for a mastery task this game does not have ({orTask.SubjectName}): only its other goals can end it");
+        // "Until Climbing technique level 20" for a technique this game does not have (a code from a modded game): never reached (0.18.0).
+        if (step.Until == Until.Level && Techniques.Is(step.Subject) && Techniques.Find(game, step.Subject) == null)
+        {
+            End(step, StepStatus.Skipped, Lang.F("queue.skipped_technique_not_game", "skipped: the technique \"{subjectName}\" is not in this game", ("subjectName", step.SubjectName)));
+            return;
+        }
         // "Until the food runs out" for a skill that eats nothing (no food slot): never reached.
         if (step.Until == Until.FoodRunsOut && FoodSlot(game, step.Entity) == null)
         {
@@ -2201,7 +2211,7 @@ public static class Queue
                     ? Lang.F("queue.done_no_left_bank_food", "done: no {food} left in the bank (its food), nothing to do", ("food", food.DisplayName.GetPluralText(2)))
                     : Lang.T("queue.done_no_food_selected_nothing", "done: no food is selected for it, nothing to do"),
                 Until.ToolRunsOut => Lang.F("queue.done_none_toolbelt_nothing", "done: no {item} is in the toolbelt, nothing to do", ("item", already.SubjectName)),
-                _ => Lang.F("queue.done_already_level_nothing_do", "done: {subjectName} is already level {level}, nothing to do", ("subjectName", already.SubjectName), ("level", Level(game, already))),
+                _ => Lang.F("queue.done_already_level_nothing_do", "done: {subjectName} is already level {level}, nothing to do", ("subjectName", Techniques.NameFor(already.Subject, already.SubjectName)), ("level", Level(game, already))),
             });
             return;
         }
@@ -2795,7 +2805,21 @@ public static class Queue
         // closed nobody unpauses it, so a kill goal waits for the player; time still counts, as with the game open.
         if (action is CombatActionComponent { IsPaused: true })
             Say(step, StepStatus.Running, Lang.F("state.running_fight_paused", "running  {progress} (the fight is paused)", ("progress", progress)), progress);
+        // An Agility step waiting for a technique its path does not train (0.18.0): it says so, and goes on (another
+        // lane or an "or" goal may still end it). The path is the one chosen on the course in the game.
+        else if (action is GamesByMalcs.Melvor2.Entities.Agility.AgilityActionComponent && UntrainedTechnique(game, step) is { } untrained)
+            Say(step, StepStatus.Running, Lang.F("state.running_path_no_technique_xp", "running  {progress} (this path gives no {technique} XP: pick another path on the course)",
+                ("progress", progress), ("technique", untrained)), progress);
         else Say(step, StepStatus.Running, Lang.F("state.running_progress", "running  {progress}", ("progress", progress)), progress);
+    }
+
+    /// <summary>A technique this step waits for that the Agility path running now does not train ("Climbing technique"), or null.</summary>
+    static string? UntrainedTechnique(Game game, Step step)
+    {
+        foreach (IGoal g in Goals(step))
+            if (g.Until == Until.Level && Techniques.Is(g.Subject) && Techniques.RunningPathTrains(game, g.Subject) == false)
+                return Techniques.NameFor(g.Subject, g.SubjectName);
+        return null;
     }
 
     static readonly Dictionary<Step, double> s_cannotAttack = new(ReferenceEqualityComparer.Instance);
@@ -3039,8 +3063,19 @@ public static class Queue
     }
 
     static int Level(Game game, Step step) => Level(game, (IGoal)step);
-    static int Level(Game game, IGoal g) =>
-        game.LeveledEntities.FirstOrDefault(s => s.DisplayName.Text == g.Subject)?.Experience.Level ?? 0;
+    static int Level(Game game, IGoal g) => Techniques.Is(g.Subject) ? Techniques.Level(game, g.Subject)
+        : game.LeveledEntities.FirstOrDefault(s => s.DisplayName.Text == g.Subject)?.Experience.Level ?? 0;
+
+    /// <summary>
+    /// A level goal is reached; a technique's at its cap too (0.18.0: a technique goes up to 40, a goal above that would
+    /// never end the step).
+    /// </summary>
+    static bool LevelReached(Game game, IGoal g)
+    {
+        if (!Techniques.Is(g.Subject)) return Level(game, g) >= g.Amount;
+        int cap = Techniques.Cap(game, g.Subject);
+        return cap > 0 && Techniques.Level(game, g.Subject) >= Math.Min(g.Amount, cap);
+    }
 
     /// <summary>True when either of the step's goals is reached.</summary>
     static bool Reached(Game game, Step step) => Goals(step).Any(g => Reached(game, step, g));
@@ -3049,7 +3084,7 @@ public static class Queue
     {
         Until.Item => Counted(game, step, g) >= g.Amount,
         Until.ItemLeft => Owned(game, g) <= g.Amount,   // counts down: food being eaten, materials being used
-        Until.Level => Level(game, g) >= g.Amount,
+        Until.Level => LevelReached(game, g),
         Until.Minutes => step.Seconds >= g.Amount * 60,
         Until.Made => Made(step, g) >= g.Amount,
         Until.Times => Times(step, g) >= g.Amount,
@@ -3091,8 +3126,9 @@ public static class Queue
         Until.ItemLeft => step.HasOthers
             ? Lang.F("progress.item_left_named", "{owned:N0} {item} left, stops at {amount:N0}", ("owned", Owned(game, g)), ("item", g.SubjectName), ("amount", g.Amount))
             : Lang.F("progress.item_left", "{owned:N0} left, stops at {amount:N0}", ("owned", Owned(game, g)), ("amount", g.Amount)),
-        Until.Level => step.HasOthers
-            ? Lang.F("progress.level_named", "{skill} level {level} / {amount:0}", ("skill", g.SubjectName), ("level", Level(game, g)), ("amount", g.Amount))
+        // (a technique always says which: "level 13 / 20" on an Agility step would read as the skill's own level)
+        Until.Level => step.HasOthers || Techniques.Is(g.Subject)
+            ? Lang.F("progress.level_named", "{skill} level {level} / {amount:0}", ("skill", Techniques.NameFor(g.Subject, g.SubjectName)), ("level", Level(game, g)), ("amount", g.Amount))
             : Lang.F("progress.level", "level {level} / {amount:0}", ("level", Level(game, g)), ("amount", g.Amount)),
         Until.Minutes => $"{Clock(step.Seconds)} / {Clock(g.Amount * 60)}",
         Until.Made => step.HasOthers

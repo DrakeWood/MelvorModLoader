@@ -15,12 +15,17 @@ GEREKSINIM (Requirements):
 Melvor Mod Loader (link the loader's mod page)
 
 YUKLENECEK DOSYALAR (MelvorModLoader_src klasorunden):
-MAIN FILE:  dist\ActionQueue-0.17.2.zip   (name: Action Queue, version 0.17.2)  -  0.17.1 dosyasini Archived yap
+MAIN FILE:  dist\ActionQueue-0.18.0.zip   (name: Action Queue, version 0.18.0)  -  0.17.2 dosyasini Archived yap
 
 YUKLENECEK GORUNTULER (MelvorModLoader_src klasorunden):
 Dev\shots\sira-2-pencere.png (main image), sira-5-yan-yana.png, sira-3-plan.png, sira-4-kayitli.png, sira-1-ekran-seridi.png
 
 DEGISIKLIK LISTESI (Changelogs sekmesi):
+0.18.0
+- New: Agility techniques as a goal. "A skill reaches this level" lists Climbing, Jumping, Evading, Balancing and Rappelling right after Agility, so a course can run until a technique reaches the level you want (up to 40). If the path chosen on the course gives that technique no XP, the step says so (asked on Nexus, thank you!)
+- Improved: "a mastery task is complete" picks the recipe's own task for crafting skills. Smithing tasks name a group ("Copper Gear Melee Weapons"), so until now nothing was picked and you had to search. Tasks about the bars it uses ("Preserve 50 Dragonite Bars") come after (asked on Nexus, thank you!)
+- Share codes with a technique start with AQ7: (older versions refuse them)
+
 0.17.2
 - Fixed: starting another action in the game while the queue ran (clicking a rock or a tree) could take the running step out of the queue as if you had pressed Stop, and with Multitask every running step at once. It only happened after the game had been open for a little while, so it looked random. Now only the game's Stop button, or a click on the very action the step is doing, takes a step out (reported on Nexus, thank you!)
 
@@ -176,7 +181,10 @@ Not a cheat: it only presses the buttons you would press, at the moment you woul
 [center][b][url=https://discord.gg/q6aexZZSAf]Join Discord for updates, support and feedback[/url]  |  [url=https://falorfrozen-cmd.github.io/MelvorModLoader/]Wiki and guides[/url]  |  [url=https://github.com/falorfrozen-cmd/MelvorModLoader]Source on GitHub[/url]  |  [url=https://www.patreon.com/cw/ModPact]Support on Patreon[/url][/b][/center]
 
 [size=5][b]Start here[/b][/size]
-This is Action Queue [b]0.17.2[/b], tested on game version [b]0.11.7[/b] (the update of 25 November 2026) with Melvor Mod Loader 0.3.0. Open a character and press [b]F6[/b] (or use the [b]Mods[/b] button in the top bar, where the key can be changed). Drag the window by its title bar to put it where you like; a double-click there centres it again. Its right edge and bottom-right corner make it bigger.
+This is Action Queue [b]0.18.0[/b], tested on game version [b]0.11.7[/b] (the update of 25 November 2026) with Melvor Mod Loader 0.3.0. Open a character and press [b]F6[/b] (or use the [b]Mods[/b] button in the top bar, where the key can be changed). Drag the window by its title bar to put it where you like; a double-click there centres it again. Its right edge and bottom-right corner make it bigger.
+
+[size=5][b]New in 0.18: Agility techniques, mastery tasks for recipes[/b][/size]
+[b]A skill reaches this level[/b] now lists Agility's techniques right after Agility, so a course can run until Climbing reaches technique level 20. A technique goes up to 40; if the path you chose on the course gives that technique no XP, the step says so. For a recipe, [b]a mastery task is complete[/b] now picks the recipe's own task: a Copper Sword gets "Create 500 Copper Gear Melee Weapons", something made from Dragonite Bars gets "Preserve 50 Dragonite Bars".
 
 [size=5][b]New in 0.17: potions and oven mitts[/b][/size]
 Equip now lists the toolbelt (the "Equipment Loadout" panel on a skill's page): potions, oven mitts, utilities and tools, grouped by the skill whose toolbelt takes them. The step puts the item from the bank into its slot (a potion whole, but for the number you keep in the bank), and it does so while the game is closed too. A new goal, [b]a toolbelt item runs out[/b], ends a step when none of that potion or those mitts is left in the toolbelt. The game never refills a slot by itself, so a small loop keeps it in use: Equip: Rabbit Oven Mitts, then Cooking until no Rabbit Oven Mitts is left in the toolbelt, with "start over" on.

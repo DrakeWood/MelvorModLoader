@@ -448,6 +448,50 @@ public static class Targets
         return needs;
     }
 
+    /// <summary>
+    /// The ids of every item a recipe makes (a recipe with several products: all of them), and the groups its recipe
+    /// belongs to: its category and subcategory ("Smithing Weapons", "Copper Gear"), the goal categories the game counts
+    /// it under, and for a potion its group, potency and class (0.18.0: how the Mastery Guild's tasks name a recipe).
+    /// Empty for anything that is not a recipe.
+    /// </summary>
+    public static (HashSet<string> Products, HashSet<string> Groups) RecipeGroups(ActionComponent action, Target target) => action switch
+    {
+        ArtisanActionComponent c => RecipeGroups(c, target.Id),
+        CookingActionComponent c => RecipeGroups(c, target.Id),
+        FiremakingActionComponent c => RecipeGroups(c, target.Id),
+        HerbloreActionComponent c => RecipeGroups(c, target.Id),
+        _ => (new HashSet<string>(), new HashSet<string>()),
+    };
+
+    static readonly string[] s_groupProperties = { "Category", "Subcategory", "GoalCategories", "PotionGroup", "Potency", "PotionClass" };
+
+    static (HashSet<string>, HashSet<string>) RecipeGroups<TRecipe, TActive>(CraftingActionComponent<TRecipe, TActive> c, string id)
+        where TRecipe : class, ICraftingRecipe, INamespacedDataClass<TRecipe> where TActive : class, IActiveCraftingRecipe
+    {
+        var products = new HashSet<string>();
+        var groups = new HashSet<string>();
+        var pair = c.ActiveRecipes.FirstOrDefault(r => r.Key.Id == id);
+        TRecipe? data = pair.Key;
+        TActive? recipe = pair.Value;
+        if (recipe != null)
+        {
+            if (recipe.Stats.Product?.Value.Item is { } one) products.Add(one.Id);
+            if (recipe.Stats.Products is { } many)
+                foreach (var made in many.Values)
+                    if (made.Value.Item is { } item) products.Add(item.Id);
+        }
+        if (data != null)
+            foreach (string name in s_groupProperties)
+            {
+                object? value;
+                try { value = data.GetType().GetProperty(name)?.GetValue(data); } catch { continue; }
+                if (value is INamespacedObject group) groups.Add(group.Id);
+                else if (value is System.Collections.IEnumerable list and not string)
+                    foreach (object? element in list) if (element is INamespacedObject one) groups.Add(one.Id);
+            }
+        return (products, groups);
+    }
+
     /// <summary>Whether the game would let this target be started now (materials aside). Nothing is started.</summary>
     public static bool CanStart(ActionComponent action, Target target, out string problem) => Allowed(action, target, out problem);
 

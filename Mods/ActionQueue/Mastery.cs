@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using GamesByMalcs.Melvor2;
 using GamesByMalcs.Melvor2.Components;
+using GamesByMalcs.Melvor2.Components.Actions;
 using GamesByMalcs.Melvor2.Components.MasteryGuild;
 using GamesByMalcs.Melvor2.Conditions;
 using GamesByMalcs.Melvor2.Data;
@@ -38,6 +39,13 @@ public static class Mastery
         public double Size { get; init; }
         /// <summary>The ids the task names (a recipe, a monster, an item, also in its conditions): how it is matched to a step.</summary>
         public IReadOnlySet<string> Mentions { get; init; } = new HashSet<string>();
+        /// <summary>
+        /// The ids its own goal names, without the goal's conditions ("Create 500 Copper Gear Melee Weapons": Copper Gear,
+        /// Smithing Weapons). Empty for a condition or trigger task and for one that names nothing ("Skip 250 steps").
+        /// </summary>
+        public IReadOnlySet<string> GoalNames { get; init; } = new HashSet<string>();
+        /// <summary>A goal that counts what is kept or used up ("Preserve 50 Dragonite Bars"): it is about a recipe's materials, not what it makes.</summary>
+        public bool AboutMaterials { get; init; }
         internal MasteryGuildTask Data { get; init; } = null!;
         internal ActiveMasteryGuildTask Active { get; init; } = null!;
         /// <summary>The game's counter of a counted task (null for a condition or trigger task); tests set it near the end.</summary>
@@ -77,6 +85,8 @@ public static class Mastery
                             Id = task.Id, Entity = entity.Id, Skill = entity.DisplayName.Text,
                             Tier = task.Category.DisplayName.Text, TierOrder = tiers.IndexOf(task.Category),
                             Size = task.Goal?.MaxProgress ?? 0, Mentions = Mentions(task), Data = task, Active = active,
+                            GoalNames = GoalNames(task.Goal), AboutMaterials = task.Goal?.GetType().Name is { } kind
+                                && (kind.Contains("Preserve", StringComparison.Ordinal) || kind.Contains("Spend", StringComparison.Ordinal)),
                         });
                     }
                     catch (Exception e) { Queue.Log($"Mastery task {task.Id} could not be read: {e.Message}"); }
@@ -104,6 +114,47 @@ public static class Mastery
     /// <summary>True when the task names one of these ids (the step's target, or what it makes).</summary>
     public static bool IsFor(Task t, IReadOnlyCollection<string> ids) => ids.Any(t.Mentions.Contains);
 
+    /// <summary>What a step offers for matching tasks to it: its target and products, its recipe's groups, its materials.</summary>
+    public sealed class StepRefs
+    {
+        public HashSet<string> Direct { get; } = new();
+        public HashSet<string> Groups { get; } = new();
+        public HashSet<string> Materials { get; } = new();
+    }
+
+    /// <summary>A step's target as <see cref="StepRefs"/> (0.18.0: a recipe also by its groups and materials).</summary>
+    public static StepRefs RefsFor(ActionComponent action, Target target)
+    {
+        var refs = new StepRefs();
+        refs.Direct.Add(target.Id);
+        refs.Groups.Add(action.Entity.Id);
+        try { if (Targets.Product(action, target) is { } made) refs.Direct.Add(made.Id); } catch { }
+        try
+        {
+            (HashSet<string> products, HashSet<string> groups) = Targets.RecipeGroups(action, target);
+            refs.Direct.UnionWith(products);
+            refs.Groups.UnionWith(groups);
+            refs.Materials.UnionWith(Targets.Ingredients(action, target));
+        }
+        catch { }
+        return refs;
+    }
+
+    /// <summary>
+    /// How well a task fits a step (0.18.0, a Nexus request: a smithing step's tasks were never picked): 1 it names the
+    /// target or what it makes; 2 everything its goal names is a group of the step's recipe ("Create 500 Copper Gear
+    /// Melee Weapons" for a Copper Sword, not for a Copper Helmet nor a Dragon Sword); 3 it counts the recipe's
+    /// materials kept or used ("Preserve 50 Dragonite Bars" for what is made from them, never for making the bars).
+    /// 0: not this step's. A task that names nothing fits no step.
+    /// </summary>
+    public static int Rank(Task t, StepRefs refs)
+    {
+        if (t.AboutMaterials) return t.GoalNames.Count > 0 && t.GoalNames.All(refs.Materials.Contains) ? 3 : 0;
+        if (refs.Direct.Any(t.Mentions.Contains)) return 1;
+        if (t.GoalNames.Count > 0 && t.GoalNames.All(id => refs.Direct.Contains(id) || refs.Groups.Contains(id))) return 2;
+        return 0;
+    }
+
     /// <summary>
     /// The tasks a step can wait for: its skill's (a fight: the combat skills'). Those that name the step's target (or what
     /// it makes) come first: the unfinished ones from the easiest tier and the smallest count up, then the finished
@@ -111,13 +162,27 @@ public static class Mastery
     /// </summary>
     public static List<Task> For(string entity, IReadOnlyCollection<string> ids)
     {
+        var refs = new StepRefs();
+        refs.Direct.UnionWith(ids);
+        return For(entity, refs);
+    }
+
+    /// <summary>
+    /// As above, with a recipe's groups and materials too: the step's own tasks first, unfinished before finished, the
+    /// closest fit first (what it makes, then its groups, then its materials), then by tier and count.
+    /// </summary>
+    public static List<Task> For(string entity, StepRefs refs)
+    {
         List<Task> all;
         lock (s_lock) all = s_all;
         bool fight = entity == "MelvorBase:Combat";
-        return all.Where(t => fight ? CombatSkills.Contains(t.Entity) : t.Entity == entity)
-            .OrderBy(t => IsFor(t, ids) ? 0 : 1)
-            .ThenBy(t => IsFor(t, ids) && t.Done ? 1 : 0)
-            .ThenBy(t => fight && !IsFor(t, ids) ? Array.IndexOf(CombatSkills, t.Entity) : 0)
+        var mine = all.Where(t => fight ? CombatSkills.Contains(t.Entity) : t.Entity == entity).ToList();
+        var rank = mine.ToDictionary(t => t, t => Rank(t, refs));
+        return mine
+            .OrderBy(t => rank[t] > 0 ? 0 : 1)
+            .ThenBy(t => rank[t] > 0 && t.Done ? 1 : 0)
+            .ThenBy(t => rank[t])
+            .ThenBy(t => fight && rank[t] == 0 ? Array.IndexOf(CombatSkills, t.Entity) : 0)
             .ThenBy(t => t.TierOrder)
             .ThenBy(t => t.Done ? 1 : 0)
             .ThenBy(t => t.Size)
@@ -187,6 +252,31 @@ public static class Mastery
     /// The ids of the game objects a task names: in its goal, the goal's conditions, its condition or trigger (a few levels
     /// deep, only through the game's goal, condition and trigger data, never into a skill or the game's state).
     /// </summary>
+    /// <summary>The ids a goal itself names, one level deep: never its conditions, never the game's state.</summary>
+    static HashSet<string> GoalNames(GamesByMalcs.Melvor2.Goals.Goal? goal)
+    {
+        var ids = new HashSet<string>();
+        if (goal == null) return ids;
+        static bool IsRule(object o) => o is GamesByMalcs.Melvor2.Goals.Goal or Condition or ConditionGroup or Trigger;
+        foreach (PropertyInfo p in s_props.GetOrAdd(goal.GetType(), t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                     .Where(p => p.CanRead && p.GetIndexParameters().Length == 0 && !p.PropertyType.IsValueType && p.PropertyType != typeof(string)).ToArray()))
+        {
+            object? value;
+            try { value = p.GetValue(goal); } catch { continue; }
+            switch (value)
+            {
+                case null or string or GameComponent or IDictionary: continue;
+                case var rule when IsRule(rule): continue;
+                case INamespacedObject named: ids.Add(named.Id); continue;
+                case IEnumerable list:
+                    foreach (object? element in list)
+                        if (element is INamespacedObject one && !IsRule(one)) ids.Add(one.Id);
+                    continue;
+            }
+        }
+        return ids;
+    }
+
     static HashSet<string> Mentions(MasteryGuildTask task)
     {
         var ids = new HashSet<string>();

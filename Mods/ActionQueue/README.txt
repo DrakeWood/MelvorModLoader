@@ -1,4 +1,4 @@
-Action Queue 0.17.2  -  a mod for Melvor Idle 2
+Action Queue 0.18.0  -  a mod for Melvor Idle 2
 ==============================================
 
 Chains actions: do one thing until a goal is reached, then start the next. For example:
@@ -54,6 +54,8 @@ columns' widths; a double-click on one puts the normal widths back. All of it is
      It also counts the food the step's food slot ate (Thieving, Agility, a fight) and, in a
      fight, the runes your spells used and the arrows, bolts or other ammo you shot. Food
      your preservation chance kept is not counted: only what really left the bank.
+     "A skill reaches this level" also lists Agility's techniques right after Agility
+     (Climbing, Jumping...; see AGILITY TECHNIQUES).
      Astrology has two more goals (see ASTROLOGY). Every skill also has "a mastery task
      is complete" (see MASTERY TASKS). A fight, Thieving and Agility also have "the food
      runs out" (see FOOD). A skill that uses up potions or oven mitts also has "a toolbelt
@@ -298,6 +300,10 @@ fish at Deep Blue until the task "Catch Deep Blue 8,000 times" is complete.
   - The tasks for the chosen target come first, from the easiest, and the next one you have
     not done yet is picked for you. The others follow by tier. Click the list and type to
     search.
+  - For a recipe that also means the tasks of its group: a Copper Sword gets "Create 500
+    Copper Gear Melee Weapons" (not the armour, not another metal), and something made from
+    Dragonite Bars gets "Preserve 50 Dragonite Bars". The task that names the recipe itself
+    comes first, then its group, then its bars or other materials.
   - Next to each task you see how far it has come ("1,234 / 2,500", or a percent).
   - Tasks you have done are dimmed. You can still pick one (for a share code or another
     character), but a step waiting for it ends at once.
@@ -308,6 +314,22 @@ fish at Deep Blue until the task "Catch Deep Blue 8,000 times" is complete.
     list holds every skill's tasks with the skills of the queue on top.
   - The queue only reads the task. The game does the counting, also while it is closed.
   - A task your game does not have (a code from another version) is skipped with a note.
+
+
+AGILITY TECHNIQUES
+------------------
+Agility's techniques (Climbing, Jumping, Evading, Balancing, Rappelling) each have their own
+level. "A skill reaches this level" lists them right after Agility, e.g. run a course until
+"Agility: Climbing technique" reaches level 20.
+  - A technique goes up to level 40. Picking one lowers a higher number to 40, and a step
+    waiting for more than that ends when the technique gets to 40.
+  - A technique you have not unlocked yet says "(locked)". You can still pick it.
+  - The course path you chose on the game's Agility page trains the techniques of its
+    obstacles. If the path running now gives no XP to the technique the step waits for, the
+    step says "this path gives no Climbing technique XP: pick another path on the course".
+    It keeps running (another goal of it, or another lane, may still end it).
+  - It also works as the second goal ("or") and in "Stop the whole queue when".
+  - The level is read from the game, also while the game is closed.
 
 
 WHEN THE QUEUE WAITS OR ENDS
@@ -382,9 +404,11 @@ Press "Saved queues" at the top of the window.
     goal, an astrology goal, an Equip or a "Go to a saved queue" step, AQ2:...; with a
     "Stop the whole queue when", AQ3:...; with food for a skill, "the food runs out" or a stop
     "when a round is over", AQ4:...; with a step of three or four goals, AQ5:...; with a
-    toolbelt item or "a toolbelt item runs out", AQ6:...). Paste it in a chat. A version older
+    toolbelt item or "a toolbelt item runs out", AQ6:...; with an Agility technique as a level
+    goal, AQ7:...). Paste it in a chat. A version older
     than 0.10 cannot read an AQ2 code, one older than 0.12 an AQ3 code, one older than 0.13 an
-    AQ4 code, one older than 0.15 an AQ5 code and one older than 0.17 an AQ6 code: it
+    AQ4 code, one older than 0.15 an AQ5 code, one older than 0.17 an AQ6 code and one older
+    than 0.18 an AQ7 code: it
     refuses it instead of running the queue without those parts. A code made by a newer version
     than yours says so: update the mod to read it.
   - To use somebody's code: paste it into the box and press Import, then Load it.
