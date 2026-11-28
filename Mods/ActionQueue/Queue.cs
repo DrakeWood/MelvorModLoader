@@ -762,8 +762,11 @@ public static class Queue
     /// <summary>What ran at the last look, to notice the player starting something by hand (that lifts a block).</summary>
     static HashSet<string> s_runningBefore = new();
 
-    /// <summary>Skills whose action the player stopped with one of the game's own buttons, and when (Environment.TickCount64).</summary>
-    static readonly Dictionary<string, long> s_handStops = new();
+    /// <summary>
+    /// Skills whose action the player stopped with one of the game's own buttons, when (Environment.TickCount64), and
+    /// the game's button handler that was pressed (to tell a click that starts something else apart, see WatchStops).
+    /// </summary>
+    static readonly Dictionary<string, (long At, MethodBase By)> s_handStops = new();
 
     // ---------------------------------------------------------------- loading and saving
 
@@ -1222,10 +1225,32 @@ public static class Queue
             {
                 if (!ReferenceEquals(game, s_game) || game.Flags.IsOffline) return;
                 if (StoppedToStartAnother()) { lock (s_bumped) s_bumped[id] = Environment.TickCount64; return; }
-                if (!StoppedByHand()) return;
-                lock (s_handStops) s_handStops[id] = Environment.TickCount64;
+                // (the queue's own start stops everything first: never the player's doing)
+                if (Targets.Starting || StoppedByHand() is not { } pressed) return;
+                lock (s_handStops) s_handStops[id] = (Environment.TickCount64, pressed);
             };
         }
+        // A click that starts something else stops the running actions first, from inside the same button handler
+        // (0.17.2, reported on Nexus: "a step gets deleted when I start a mining or woodcutting task"). Once the game's
+        // code has run for a while the JIT compiles it again and may inline TryStopActive into TryStart, so it is not on
+        // the call stack StoppedToStartAnother looks at, and the stop looked like the game's Stop button. The start that
+        // follows is an event and cannot be inlined: a stop noted "by hand" whose button handler is still on the stack
+        // when an action starts was the game making room for that action, the same as StoppedToStartAnother.
+        game.ActionManager.ActionStarted += (_, _) =>
+        {
+            if (!ReferenceEquals(game, s_game) || game.Flags.IsOffline || !Targets.OnMainThread) return;
+            List<string> bumped;
+            lock (s_handStops)
+            {
+                if (s_handStops.Count == 0) return;
+                var onStack = new StackTrace(1, false).GetFrames().Select(f => f.GetMethod()).OfType<MethodBase>().ToHashSet();
+                bumped = s_handStops.Where(p => onStack.Contains(p.Value.By)).Select(p => p.Key).ToList();
+                foreach (string skill in bumped) s_handStops.Remove(skill);
+            }
+            if (bumped.Count == 0) return;
+            long now = Environment.TickCount64;
+            lock (s_bumped) foreach (string skill in bumped) s_bumped[skill] = now;
+        };
     }
 
     /// <summary>
@@ -1275,25 +1300,26 @@ public static class Queue
         return Capacity() - queue.Count - others.Count;
     }
 
-    static bool StoppedByHand()
+    /// <summary>The game's button handler ("...Pressed...") the stop comes from, or null when it is not a button of the game's screen.</summary>
+    static MethodBase? StoppedByHand()
     {
-        bool screen = false;
+        MethodBase? pressed = null;
         Assembly gameCode = typeof(Game).Assembly;
         foreach (StackFrame frame in new StackTrace(1, false).GetFrames())
         {
             MethodBase? method = frame.GetMethod();
             Type? type = method?.DeclaringType;
             if (type == null || type.Assembly != gameCode) continue;
-            if (type == typeof(Game) && method!.Name == nameof(Game.PropagateTick)) return false;
-            if (type == typeof(ActiveActionManager) && method!.Name.StartsWith("TryStopActive", StringComparison.Ordinal)) return false;
+            if (type == typeof(Game) && method!.Name == nameof(Game.PropagateTick)) return null;
+            if (type == typeof(ActiveActionManager) && method!.Name.StartsWith("TryStopActive", StringComparison.Ordinal)) return null;
             // The game stopping it because something ran out or a requirement or stop condition changed (selling,
             // unequipping, buying...), or hunting giving up after a trap change: not the Stop button.
-            if (method!.Name is nameof(ActionComponent.QueueOrTryStop) or "ActiveAnimalTraplessEnabledChangedHandler" or "ActiveAnimalSelectedTrapChangedHandler") return false;
-            if (screen || !method!.Name.Contains("Pressed", StringComparison.Ordinal)) continue;
-            for (Type? t = type; t != null && !screen; t = t.DeclaringType)
-                if (typeof(Godot.Control).IsAssignableFrom(t)) screen = true;
+            if (method!.Name is nameof(ActionComponent.QueueOrTryStop) or "ActiveAnimalTraplessEnabledChangedHandler" or "ActiveAnimalSelectedTrapChangedHandler") return null;
+            if (pressed != null || !method!.Name.Contains("Pressed", StringComparison.Ordinal)) continue;
+            for (Type? t = type; t != null && pressed == null; t = t.DeclaringType)
+                if (typeof(Godot.Control).IsAssignableFrom(t)) pressed = method;
         }
-        return screen;
+        return pressed;
     }
 
     /// <summary>True (once) when the player stopped this skill's action by hand in the last few seconds.</summary>
@@ -1301,8 +1327,8 @@ public static class Queue
     {
         lock (s_handStops)
         {
-            if (!s_handStops.Remove(entityId, out long at)) return false;
-            return Targets.OnMainThread && Environment.TickCount64 - at < 5000;   // (offline: the player is not there)
+            if (!s_handStops.Remove(entityId, out var stop)) return false;
+            return Targets.OnMainThread && Environment.TickCount64 - stop.At < 5000;   // (offline: the player is not there)
         }
     }
 
@@ -2669,7 +2695,10 @@ public static class Queue
             if (Reached(game, step)) { End(step, StepStatus.Done, DoneText(game, step)); return; }
             // Stopped with the game's own Stop button: the player is done with this step. It leaves the queue
             // (with "start over at the end" on it is only skipped this round) and the queue goes on.
-            if (TakeHandStop(step.Entity)) { StoppedByPlayer(step); return; }
+            // Only while the step could still run (0.17.2): a click elsewhere that takes away what it needs (a tool
+            // unequipped, a requirement no longer met) stops it from inside a button handler too, through the game's
+            // QueueOrTryStop, which the JIT may inline out of sight; that is the game giving up, not the Stop button.
+            if (TakeHandStop(step.Entity) && Targets.CanStart(action, wanted, out _)) { StoppedByPlayer(step); return; }
             // With Multitask's room (0.14.0): the game stopped this step to start an action of the player's in another
             // skill (it stops everything when an action starts; Multitask leaves the queue's steps to the queue). When
             // there is room for both, the step goes on beside it instead of the whole queue pausing: a fight started by

@@ -1,4 +1,4 @@
-Action Queue 0.17.1  -  a mod for Melvor Idle 2
+Action Queue 0.17.2  -  a mod for Melvor Idle 2
 ==============================================
 
 Chains actions: do one thing until a goal is reached, then start the next. For example:
@@ -99,6 +99,9 @@ pages of the game:
     A paused queue stays paused (press Start). Off by default.
   - The game's Stop button on a step the queue is running ("Stop Cutting", "Stop",
     "Run"...) takes that step out of the queue, and the queue goes on with the next one.
+    Clicking the very tree or rock the step is working on does the same, as the game stops
+    it then. Starting something else (another skill, tree or monster) does not take a step
+    out: the queue pauses, or with Multitask room the step goes on beside it.
     A saved queue keeps the step; only the list on screen changes.
   - A stop option that counts money (not an item) cannot be queued yet; the mod says so.
 
