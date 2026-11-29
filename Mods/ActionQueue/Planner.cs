@@ -257,6 +257,8 @@ public static class Planner
             .Distinct().ToDictionary(i => i.Id);
         foreach (Step step in queued)
         {
+            // (A step with an "only if" may not be taken at all (0.19.0): the plan does not count on what it makes or sells.)
+            if (step.If != null) continue;
             if (step.IsSell)
             {
                 if (step.Run != RunState.Done && byId.TryGetValue(step.TargetId, out Item? sold)) stock[sold] = Math.Min(Now(sold), (long)Math.Max(0, step.Amount));

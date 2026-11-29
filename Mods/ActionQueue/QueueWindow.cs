@@ -39,6 +39,14 @@ public sealed class QueueWindow
     readonly OptionButton _eventPick = new() { CustomMinimumSize = new Vector2(250, 0), FitToLongestItem = false, ClipText = true };
     // The other goals: "... or until ...". The step is over when any one is reached (0.15.0: up to three "or" rows).
     readonly CheckBox _orBox = new() { Text = Lang.T("window.label.or", "or") };
+    // "Only if" (0.19.0, asked on Nexus): one row under the goals; the step is only taken when it holds as its turn comes.
+    readonly HBoxContainer _ifRow = new();
+    readonly CheckBox _ifBox = new() { Text = Lang.T("window.label.only_if", "only if") };
+    readonly OptionButton _ifKind = new() { CustomMinimumSize = new Vector2(220, 0) };
+    readonly SpinBox _ifAmount = new() { MinValue = 1, MaxValue = Queue.MaxStopAmount, Step = 1, Value = 1, CustomMinimumSize = new Vector2(110, 0), SelectAllOnFocus = true };
+    readonly OptionButton _ifLevel = new() { CustomMinimumSize = new Vector2(170, 0) };
+    readonly PickList<Item> _ifItem = new(Lang.T("window.choose_item", "Choose an item"), s_theme);
+    Label _ifNow = null!;
 
     /// <summary>One "or until" row: the controls of a goal of its own, like the until row's.</summary>
     sealed class GoalRow
@@ -434,6 +442,28 @@ public sealed class QueueWindow
             row.Row.AddChild(row.Less);
             _stepForm.AddChild(row.Row);
         }
+        // -- "only if" (0.19.0): kept apart from the goals (those end a step; this decides whether it is taken at all)
+        _ifRow.AddThemeConstantOverride("separation", 10);
+        _ifBox.TooltipText = Lang.T("window.if.tip", "Take this step only if this holds when its turn comes. If not, it is not taken this round and the queue goes on;\nwith \"start over\" it is looked at again every round. E.g. mine coal only if Mining is level 85+.");
+        _ifBox.Toggled += _ => IfShown();
+        _ifRow.AddChild(_ifBox);
+        _ifKind.AddItem(Lang.T("window.if.level", "a skill is at least level"), (int)Until.Level);
+        _ifKind.AddItem(Lang.T("window.if.item", "the bank holds at least"), (int)Until.Item);
+        _ifKind.Select(0);
+        _ifKind.ItemSelected += _ => IfShown();
+        _ifRow.AddChild(_ifKind);
+        _ifAmount.ValueChanged += _ => PaintIfNow();
+        _ifRow.AddChild(_ifAmount);
+        _ifLevel.ItemSelected += i => { CapLevelAmount(_ifAmount, i); PaintIfNow(); };
+        _ifRow.AddChild(_ifLevel);
+        _ifItem.Control.CustomMinimumSize = new Vector2(280, 0);
+        _ifItem.Control.TooltipText = Lang.T("window.click_type_search", "Click and type to search.");
+        _ifItem.Picked += _ => PaintIfNow();
+        _ifRow.AddChild(_ifItem.Control);
+        _ifNow = Style.Label("", Style.Muted);
+        _ifRow.AddChild(_ifNow);
+        _stepForm.AddChild(_ifRow);
+        IfShown();
         _stepForm.AddChild(_now);
         form.AddChild(_stepForm);
         BuildPlanForm(form);
@@ -765,6 +795,73 @@ public sealed class QueueWindow
     {
         goal.Subject = _levelSkills[index];
         goal.SubjectName = _levelNames[index];
+    }
+
+    /// <summary>The "only if" row: its pickers only while it is ticked, the level list or the item list by its kind.</summary>
+    void IfShown()
+    {
+        bool on = _ifBox.ButtonPressed;
+        bool level = _ifKind.GetSelectedId() == (int)Until.Level;
+        _ifKind.Visible = _ifAmount.Visible = _ifNow.Visible = on;
+        _ifLevel.Visible = on && level;
+        _ifItem.Control.Visible = on && !level;
+        _ifAmount.MaxValue = level ? Queue.MaxStopLevel : Queue.MaxStopAmount;
+        PaintIfNow();
+    }
+
+    /// <summary>The "only if" the row shows, or null (not ticked, or nothing picked yet: <paramref name="ok"/> false then).</summary>
+    Goal? IfPicked(out bool ok)
+    {
+        ok = true;
+        if (!_ifRow.Visible || !_ifBox.ButtonPressed) return null;
+        var goal = new Goal { Until = _ifKind.GetSelectedId() == (int)Until.Level ? Until.Level : Until.Item, Amount = Math.Max(1, Math.Floor(_ifAmount.Value)) };
+        if (goal.Until == Until.Level)
+        {
+            if (_ifLevel.Selected >= 0 && _ifLevel.Selected < _levelSkills.Count) SetLevelSubject(goal, _ifLevel.Selected);
+            else if (_ifKept is { Until: Until.Level } kept) { goal.Subject = kept.Subject; goal.SubjectName = kept.SubjectName; }   // (not in this game: kept as it was)
+        }
+        else if (_ifItem.Selected is { } item) { goal.Subject = item.Value.Id; goal.SubjectName = item.Value.DisplayName.GetPluralText(2); }
+        else if (_ifKept is { Until: Until.Item } kept && _ifItem.SelectedKey == kept.Subject) { goal.Subject = kept.Subject; goal.SubjectName = kept.SubjectName; }
+        if (goal.Subject != "") return goal;
+        ok = false;
+        return null;
+    }
+
+    /// <summary>An edited step's "only if" whose skill or item this game does not have: kept as it was unless another is picked.</summary>
+    Goal? _ifKept;
+
+    /// <summary>Next to the "only if" row: what it reads now and whether that holds ("now 61, not met").</summary>
+    void PaintIfNow()
+    {
+        if (_ifNow == null) return;
+        Goal? g = IfPicked(out _);
+        if (g == null) { _ifNow.Text = ""; return; }
+        int now = Queue.IfNowShown(g);
+        bool met = now >= g.Amount;
+        _ifNow.Text = now < 0 ? Lang.T("window.if.not_game", "(not in this game)")
+            : met ? Lang.F("window.if.now_met", "(now {now:N0}: met)", ("now", now)) : Lang.F("window.if.now_not_met", "(now {now:N0}: not met, it would not be taken)", ("now", now));
+        _ifNow.AddThemeColorOverride("font_color", now >= 0 && met ? Style.Good : Style.Muted);
+    }
+
+    /// <summary>An edited step's "only if" back into the row (or the row cleared).</summary>
+    void LoadIf(Step s)
+    {
+        _ifKept = s.If?.Copy();
+        _ifBox.SetPressedNoSignal(s.If != null);
+        if (s.If is { } g)
+        {
+            _ifKind.Select(_ifKind.GetItemIndex((int)g.Until));
+            if (g.Until == Until.Level)
+            {
+                int at = _levelSkills.IndexOf(g.Subject);
+                if (at >= 0) _ifLevel.Select(at);
+                else { _ifLevel.Select(-1); _ifLevel.Text = Lang.F("window.not_game_2", "{subjectName} (not in this game)", ("subjectName", Techniques.NameFor(g.Subject, g.SubjectName))); }
+            }
+            else if (!_ifItem.Select(g.Subject)) _ifItem.ShowMissing(g.Subject, Lang.F("window.not_game_2", "{subjectName} (not in this game)", ("subjectName", g.SubjectName)));
+        }
+        IfShown();
+        if (s.If != null) _ifAmount.Value = s.If.Amount;
+        PaintIfNow();
     }
 
     /// <summary>With a technique picked: the number goes no higher than the technique's cap.</summary>
@@ -1099,6 +1196,7 @@ public sealed class QueueWindow
             Fill(_levelPick, _levelLabels);
             foreach (GoalRow r in _ors) Fill(r.Level, _levelLabels);
             Fill(_stopLevel, _levelLabels);
+            Fill(_ifLevel, _levelLabels);
             _tasksFor = "";   // another character: its own first task
             _makeable = Planner.Makeable(game);
             _target.SetEntries(new List<PickEntry<Target>>());
@@ -1112,9 +1210,12 @@ public sealed class QueueWindow
         _item.SetEntries(itemEntries);
         foreach (GoalRow r in _ors) r.Item.SetEntries(itemEntries, r.Item.SelectedKey);
         _stopItem.SetEntries(itemEntries, _stopItem.SelectedKey);
+        _ifItem.SetEntries(itemEntries, _ifItem.SelectedKey);
         Rares.Paint(_item, game, itemEntries);
         foreach (GoalRow r in _ors) Rares.Paint(r.Item, game, itemEntries);
         Rares.Paint(_stopItem, game, itemEntries);
+        Rares.Paint(_ifItem, game, itemEntries);
+        PaintIfNow();
         _stopShown = "?";   // the lists are made again: show the queue's stop in them
         _thenShown = "?";
         _stopTasksFilled = false;
@@ -1185,7 +1286,7 @@ public sealed class QueueWindow
 
     public void Hide()
     {
-        foreach (var pick in new Action[] { _target.Close, _item.Close, _idleTarget.Close, _planPick.Close, _stopItem.Close, _taskPick.Close, _stopTask.Close }) pick();
+        foreach (var pick in new Action[] { _target.Close, _item.Close, _idleTarget.Close, _planPick.Close, _stopItem.Close, _taskPick.Close, _stopTask.Close, _ifItem.Close }) pick();
         foreach (GoalRow r in _ors) { r.Item.Close(); r.Task.Close(); }
         // closed with the mouse button still down on the title bar, a grip or a column handle: that drag is over
         _dragging = false;
@@ -1885,6 +1986,20 @@ public sealed class QueueWindow
     public void SetAmount(double value) => _amount.Value = value;
     /// <summary>For tests: the level goal's choices as "key|words shown" (0.18.0: skills and Agility's techniques).</summary>
     public List<string> LevelChoices => _levelSkills.Select((key, i) => $"{key}|{_levelLabels[i]}").ToList();
+    /// <summary>For tests: the "only if" row as a click sets it (0.19.0).</summary>
+    public void SetIf(Until kind, double amount, string subject)
+    {
+        _ifBox.ButtonPressed = true;
+        _ifKind.Select(_ifKind.GetItemIndex((int)kind));
+        IfShown();
+        _ifAmount.Value = amount;
+        if (kind == Until.Level) { int at = _levelSkills.IndexOf(subject); _ifLevel.Select(at); }
+        else _ifItem.Select(subject);
+        PaintIfNow();
+    }
+    public void ClearIf() { _ifBox.ButtonPressed = false; IfShown(); }
+    public bool IfTicked => _ifBox.ButtonPressed;
+    public string IfNowText => _ifNow.Text;
     /// <summary>For tests: picking a level choice by its key, as a click does (a technique caps the number).</summary>
     public bool ChooseLevel(string key)
     {
@@ -2544,6 +2659,9 @@ public sealed class QueueWindow
 
     void AddStep()
     {
+        // (0.19.0) the "only if" goes with every kind of step: actions, Sell, Equip, food, toolbelt, go to a saved queue
+        _ifForAdd = IfPicked(out bool ifOk);
+        if (!ifOk) { Say(Lang.T("window.if.pick_first", "Pick the skill or item for \"only if\" first, or untick it.")); return; }
         if (Selling)
         {
             if (_item.Selected is not { } toSell) { Say(Lang.T("window.pick_item_sell_first", "Pick the item to sell first.")); return; }
@@ -2592,6 +2710,7 @@ public sealed class QueueWindow
             if (_target.Selected is not { Enabled: true } saved || saved.Key == "") { Say(Lang.T("window.save_queue_under_saved_queues", "Save a queue under \"Saved queues\" first, then choose it here.")); return; }
             var go = new Step { Entity = Step.SwitchEntity, TargetId = saved.Value.Id, Name = $"Go to saved queue: {saved.Value.Id}", Lane = NewLane };
             if (_editing != null) { Put(go); return; }
+            go.If = _ifForAdd?.Copy();
             Queue.Add(go);
             Say(Lang.F("window.added_when_every_step_before", "Added: {name}. When every step before it is over, the queue goes on with '{queue}'.", ("name", Queue.Shown(go)), ("queue", saved.Value.Id)));
             return;
@@ -2670,9 +2789,13 @@ public sealed class QueueWindow
             : Lang.F("window.saved.hint_stop", "{steps}, stops when {stop}", ("steps", steps), ("stop", Queue.StopText(stop)));
     }
 
+    /// <summary>The "only if" read when Add step (or Save step) was pressed, for the step being put in place.</summary>
+    Goal? _ifForAdd;
+
     /// <summary>A new step goes at the end; a step being edited goes back in its place.</summary>
     void Put(Step step)
     {
+        step.If = _ifForAdd?.Copy();
         int at = _editing == null ? -1 : Queue.Steps.IndexOf(_editing);
         if (at >= 0)
         {
@@ -2694,10 +2817,13 @@ public sealed class QueueWindow
         if (_foodSkill.Selected < 0 && _foodSkill.ItemCount > 0) _foodSkill.Select(0);
         _addButton.Text = Lang.T("window.add_step", "Add step");
         _cancelEdit.Visible = false;
-        if (!wasEditing) return;   // (a step simply added keeps the form as it was, "or" rows too)
+        if (!wasEditing) return;   // (a step simply added keeps the form as it was, "or" rows and "only if" too)
         _orCount = 1;
         _orBox.SetPressedNoSignal(false);
         ShowOrRows();
+        _ifKept = null;
+        _ifBox.SetPressedNoSignal(false);
+        IfShown();
     }
 
     /// <summary>The list's Edit: the selected step in the form, ready to be changed and saved back in its place.</summary>
@@ -2767,6 +2893,7 @@ public sealed class QueueWindow
         }
         if (_lanePick.Visible) _lanePick.Select(Math.Clamp(s.Lane, 1, _lanePick.ItemCount) - 1);
         if (_mode.Visible) _mode.ButtonPressed = !string.IsNullOrEmpty(s.Mode);
+        LoadIf(s);   // (0.19.0: for every kind of step, Sell, Equip and go-to too)
         _editing = s;
         _addButton.Text = Lang.F("window.save_step", "Save step {number}", ("number", index + 1));
         _cancelEdit.Visible = true;

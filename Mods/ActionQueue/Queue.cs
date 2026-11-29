@@ -107,6 +107,14 @@ public sealed class Step : IGoal
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<Goal>? More { get; set; }
 
+    /// <summary>
+    /// "Only if" (0.19.0, asked on Nexus): the step is only taken when this holds as its turn comes: a skill or an
+    /// Agility technique at least this level (<see cref="Until.Level"/>), or at least this many of an item in the bank
+    /// (<see cref="Until.Item"/>). Otherwise it is not taken this round and the queue goes on. Null: always taken.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Goal? If { get; set; }
+
     /// <summary>The most goals a step has (its own and three "or").</summary>
     public const int MostGoals = 4;
 
@@ -120,7 +128,11 @@ public sealed class Step : IGoal
     /// The goals after the step's own in their one shape: the first in Or, the rest in More (null when none), no empty
     /// or "stops by itself" goal, no more than fit.
     /// </summary>
-    public void Normalize() => SetOthers((More == null ? new[] { Or } : More.Prepend(Or))!);
+    public void Normalize()
+    {
+        SetOthers((More == null ? new[] { Or } : More.Prepend(Or))!);
+        If = Queue.CleanIf(If);
+    }
 
     /// <summary>Puts the goals after the step's own in place (the first in Or, the rest in More), no more than fit.</summary>
     public void SetOthers(IEnumerable<Goal> goals)
@@ -186,7 +198,11 @@ public sealed class Step : IGoal
     long IGoal.SeenAtStart { get => SeenAtStart; set => SeenAtStart = value; }
     int IGoal.OwnedAtStart { get => OwnedAtStart; set => OwnedAtStart = value; }
 
-    [JsonIgnore] public string Goal => IsSell ? (Amount <= 0 ? Lang.T("goal.sell_all", "sell all of them") : Lang.F("goal.sell_all_but", "sell all but {amount:N0}", ("amount", Amount)))
+    /// <summary>The step's goals in words, and its "only if" after them (0.19.0).</summary>
+    [JsonIgnore] public string Goal => If == null ? GoalAlone
+        : Lang.F("goal.only_if", "{goal}, only if {condition}", ("goal", GoalAlone), ("condition", Queue.IfText(If)));
+
+    [JsonIgnore] string GoalAlone => IsSell ? (Amount <= 0 ? Lang.T("goal.sell_all", "sell all of them") : Lang.F("goal.sell_all_but", "sell all but {amount:N0}", ("amount", Amount)))
         : IsSwitch ? GoOnText()
         : IsFood ? Lang.F("goal.as_food_for", "as the food for {skill}", ("skill", SubjectName != "" ? SubjectName : Extra))
         : IsToolbelt ? (Subject == ToolbeltOne ? Lang.F("goal.toolbelt_one", "put it in the {skill} toolbelt", ("skill", SubjectName != "" ? SubjectName : Extra))
@@ -495,6 +511,17 @@ public static class Queue
         : goal != null && StopKind(goal.Until) && !string.IsNullOrWhiteSpace(goal.Subject) && !double.IsNaN(goal.Amount) && goal.Amount >= 0
             && goal.Amount <= (goal.Until == Until.Level ? MaxStopLevel : MaxStopAmount) && (goal.Until == Until.ItemLeft || goal.Amount >= 1)
             ? new Goal { Until = goal.Until, Amount = goal.Amount, Subject = goal.Subject, SubjectName = goal.SubjectName ?? "" } : null;
+
+    /// <summary>A step's "only if" read from a file, a saved queue or a share code (0.19.0): kept only when it makes sense.</summary>
+    public static Goal? CleanIf(Goal? goal) =>
+        goal is { Until: Until.Level or Until.Item } && !string.IsNullOrWhiteSpace(goal.Subject) && !double.IsNaN(goal.Amount) && !double.IsInfinity(goal.Amount)
+            && goal.Amount >= 1 && goal.Amount <= (goal.Until == Until.Level ? MaxStopLevel : MaxStopAmount)
+            ? new Goal { Until = goal.Until, Amount = Math.Floor(goal.Amount), Subject = goal.Subject, SubjectName = goal.SubjectName ?? "" } : null;
+
+    /// <summary>A step's "only if" in words ("Mining is level 85+", "the bank holds 250+ Dragonite Ore").</summary>
+    public static string IfText(Goal g) => g.Until == Until.Level
+        ? Lang.F("if.level", "{skill} is level {amount:0}+", ("skill", Techniques.NameFor(g.Subject, g.SubjectName)), ("amount", g.Amount))
+        : Lang.F("if.item", "the bank holds {amount:N0}+ {item}", ("amount", g.Amount), ("item", g.SubjectName));
 
     /// <summary>
     /// Offline the stop was reached while a fight step was at it, and fights wait for the game (the fight's music could
@@ -862,7 +889,8 @@ public static class Queue
 
     static string Signature(bool lanes = true) => string.Join("\n", Steps.Select(s => $"{s.Entity}|{s.TargetId}|{s.Extra}|{s.Until}|{s.Amount}|{s.Subject}"
         + (s.Or == null ? "" : $"|or {s.Or.Until}|{s.Or.Amount}|{s.Or.Subject}")
-        + (s.More == null ? "" : string.Concat(s.More.Select(g => $"|or {g.Until}|{g.Amount}|{g.Subject}"))) + (lanes ? $"|{LaneOf(s)}" : "")));
+        + (s.More == null ? "" : string.Concat(s.More.Select(g => $"|or {g.Until}|{g.Amount}|{g.Subject}")))
+        + (s.If == null ? "" : $"|if {s.If.Until}|{s.If.Amount}|{s.If.Subject}") + (lanes ? $"|{LaneOf(s)}" : "")));
 
     static Snapshot TakeSnapshot() => new()
     {
@@ -1344,12 +1372,12 @@ public static class Queue
     {
         Entity = s.Entity, TargetId = s.TargetId, Extra = s.Extra, Name = s.Name,
         Until = s.Until, Amount = s.Amount, Subject = s.Subject, SubjectName = s.SubjectName, Lane = s.Lane, Mode = s.Mode, Or = s.Or?.Copy(),
-        More = s.More is { Count: > 0 } ? s.More.Select(g => g.Copy()).ToList() : null,
+        More = s.More is { Count: > 0 } ? s.More.Select(g => g.Copy()).ToList() : null, If = s.If?.Copy(),
     };
 
     static bool Same(Step a, Step b) => a.Entity == b.Entity && a.TargetId == b.TargetId && a.Extra == b.Extra
         && a.Until == b.Until && a.Amount == b.Amount && a.Subject == b.Subject && LaneOf(a) == LaneOf(b) && a.Mode == b.Mode
-        && (a.Or == null ? b.Or == null : a.Or.SameAs(b.Or))
+        && (a.Or == null ? b.Or == null : a.Or.SameAs(b.Or)) && (a.If == null ? b.If == null : a.If.SameAs(b.If))
         && (a.More?.Count ?? 0) == (b.More?.Count ?? 0) && Enumerable.Range(0, a.More?.Count ?? 0).All(i => a.More![i].SameAs(b.More![i]));
 
     /// <summary>True when the steps on screen differ from the saved queue they came from.</summary>
@@ -1457,6 +1485,7 @@ public static class Queue
             {
                 if (Goals(step).Any(g => g.Until == Until.Mastery && Mastery.Find(g.Subject) == null)) continue;   // a mastery task it does not have
                 if (Goals(step).Any(g => g.Until == Until.Level && Techniques.Is(g.Subject) && Techniques.Find(s_game, g.Subject) == null)) continue;   // a technique it does not have
+                if (step.If is { } condition && IfMissing(s_game, condition)) continue;   // an "only if" for something it does not have (0.19.0)
                 if (step.IsSell) { if (ItemOf(s_game, step.TargetId) != null) known++; continue; }
                 if (step.IsSwitch) { known++; continue; }   // (a name: checked when its turn comes)
                 // food for a skill: the food, and a skill of this game that eats; "until the food runs out": a skill that eats
@@ -1711,7 +1740,11 @@ public static class Queue
                 if (!mine.All(s => s.Run == RunState.Done)) continue;
                 // The queue's stop, looked at when a round is over: a lane that is through does not start over while it holds.
                 if (StopAtEnd && StopReached(game)) continue;
-                if (!s_laneRan.Remove(lane)) continue;
+                // A lane that took nothing this round stays finished, unless it took nothing only because of its steps'
+                // "only if" and one of them holds now, while another lane keeps the queue going (0.19.0).
+                if (!s_laneRan.Remove(lane)
+                    && !(Steps.Any(s => LaneOf(s) != lane && s.Run != RunState.Done)
+                         && mine.Any(s => s.If != null && s.Status == StepStatus.NotTaken && IfHolds(game, s.If)))) continue;
                 if (s_workedThisRound) s_emptyVisited.Clear();   // this lane did something: queues that follow it are not going round for nothing
                 foreach (Step s in mine) { Say(s, StepStatus.None, ""); s.Run = RunState.Idle; s.Ran = false; s.Seconds = s.RetryAt = s.GrewAt = 0; s.Pile = 0; ClearCounts(s); }
                 Trace($"lane {lane} starts over");
@@ -2146,11 +2179,68 @@ public static class Queue
         Say(step, StepStatus.Waiting, why);
     }
 
+    /// <summary>
+    /// The step's "only if" as its turn comes (0.19.0). Holds, or the step has none: true, it goes on. Not met: the step
+    /// is not taken this round (said with the number now, muted, not as a failure), or, side by side, it waits while an
+    /// earlier step still at work may make it true. Only before the step has run this round: a step waiting for
+    /// materials, or carried on after a pause, is never dropped by it.
+    /// </summary>
+    static bool TakeIf(Game game, Step step)
+    {
+        if (step.If is not { } g || step.Ran || step.SecondsBefore > 0) return true;
+        string condition = IfText(g);
+        if (IfMissing(game, g))
+        {
+            End(step, StepStatus.NotTaken, Lang.F("queue.not_taken_if_not_game", "not taken: only if {condition}, which is not in this game", ("condition", condition)));
+            return false;
+        }
+        int now = IfNow(game, g);
+        if (now >= g.Amount) return true;
+        // Side by side: an earlier step still at work trains that skill or makes that item; it may get there first.
+        if (!LaneMode && Steps.TakeWhile(s => s != step).Any(s => s.Run != RunState.Done && CanRaise(game, s, g)))
+        {
+            Wait(step, Lang.F("queue.waiting_if_earlier", "waiting: only if {condition} (now {now:N0}); an earlier step may get there", ("condition", condition), ("now", now)));
+            return false;
+        }
+        End(step, StepStatus.NotTaken, Lang.F("queue.not_taken_only_if", "not taken: only if {condition} (now {now:N0})", ("condition", condition), ("now", now)));
+        return false;
+    }
+
+    /// <summary>An "only if" whose skill, technique or item this game does not have (a code from another version).</summary>
+    static bool IfMissing(Game game, Goal g) => g.Until == Until.Level
+        ? Techniques.Is(g.Subject) ? Techniques.Find(game, g.Subject) == null : !game.LeveledEntities.Any(s => s.DisplayName.Text == g.Subject)
+        : ItemOf(game, g.Subject) == null;
+
+    /// <summary>What an "only if" reads now: the level (the real one: a technique's cap does not count) or the bank's count.</summary>
+    static int IfNow(Game game, Goal g) => g.Until == Until.Level ? Level(game, g) : Owned(game, g);
+
+    /// <summary>For the window: what an "only if" reads right now (-1: no character, or not in this game).</summary>
+    internal static int IfNowShown(Goal g) => s_game == null || IfMissing(s_game, g) ? -1 : IfNow(s_game, g);
+
+    /// <summary>Whether an "only if" holds now.</summary>
+    static bool IfHolds(Game game, Goal g) => IfNow(game, g) >= g.Amount;
+
+    /// <summary>Whether a step can raise what an "only if" reads: it trains that skill (Agility for a technique), or it makes that item.</summary>
+    static bool CanRaise(Game game, Step step, Goal g)
+    {
+        if (step.IsInstant) return false;
+        try
+        {
+            ActionComponent? action = Targets.Find(game, step.Entity);
+            if (action == null) return false;
+            if (g.Until == Until.Level)
+                return Techniques.Is(g.Subject) ? step.Entity == Techniques.AgilityId : action.Entity.DisplayName.Text == g.Subject;
+            return Targets.Product(action, new Target(step.TargetId, step.Name, step.Extra))?.Id == g.Subject;
+        }
+        catch { return false; }
+    }
+
     static void Begin(Game game, Step step)
     {
         if (step.IsSell) { Sell(game, step); return; }
         if (step.IsEquip) { Equip(game, step); return; }
         if (step.IsSwitch) { SwitchTo(game, step); return; }
+        if (!TakeIf(game, step)) return;
         // Offline progress without the fight's music held (see Offline.FightsAllowed): a fight is neither started nor
         // ended by the queue, the game's music player and its notice would react to it right there. The step waits.
         if (FightsWait && step.Entity == CombatId)
@@ -2286,6 +2376,7 @@ public static class Queue
     static void Sell(Game game, Step step)
     {
         if (EarlierAtWork(step)) { Wait(step, Lang.T("queue.waiting_steps_before_finish", "waiting: for the steps before it to finish")); return; }
+        if (!TakeIf(game, step)) return;   // (0.19.0: only once the steps before it are through)
         string name = step.SubjectName != "" ? step.SubjectName : step.Name;
         if (Bank(game) is not { } bank) { End(step, StepStatus.Skipped, Lang.T("queue.skipped_item_not_game", "skipped: this item is not in the game")); return; }
         if (ItemOf(game, step.TargetId) is not { } item) { End(step, StepStatus.Skipped, NoItem(step.TargetId)); return; }
@@ -2318,6 +2409,7 @@ public static class Queue
     static void Equip(Game game, Step step)
     {
         if (EarlierAtWork(step)) { Wait(step, Lang.T("queue.waiting_steps_before_finish", "waiting: for the steps before it to finish")); return; }
+        if (!TakeIf(game, step)) return;   // (0.19.0: before the offline wait, so an unmet one is not taken offline too)
         // The toolbelt (0.17.0) is filled while the game is closed too (see ToolbeltOffline).
         if (step.IsToolbelt && (Targets.OnMainThread || ToolbeltOffline)) { EquipToolbelt(game, step); return; }
         // Gear (and a loadout's food, prayers and spells) is only changed while the game is open (fights go on offline
@@ -2654,6 +2746,7 @@ public static class Queue
             Wait(step, Lang.T("queue.waiting_other_lanes_finish", "waiting: for the other lanes to finish"));
             return;
         }
+        if (!TakeIf(game, step)) return;   // (0.19.0)
         if (GetPreset(step.TargetId) == null || string.Equals(step.TargetId, AutoName, StringComparison.OrdinalIgnoreCase))
         {
             End(step, StepStatus.Skipped, Lang.F("queue.skipped_there_no_saved_queue", "skipped: there is no saved queue called '{targetId}'", ("targetId", step.TargetId)));

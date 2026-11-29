@@ -1,4 +1,4 @@
-Action Queue 0.18.0  -  a mod for Melvor Idle 2
+Action Queue 0.19.0  -  a mod for Melvor Idle 2
 ==============================================
 
 Chains actions: do one thing until a goal is reached, then start the next. For example:
@@ -66,6 +66,8 @@ columns' widths; a double-click on one puts the normal widths back. All of it is
      state says which one ended it. For example: thieve the Bandit Chief until a Gold Topaz
      Ring is in the bank, or until 780 Salmon are used up, or for 2 hours. Every goal keeps
      counting through pauses, "start over" and closing the game.
+  2c. Tick "only if" to take the step only when something holds as its turn comes: a skill
+     is at least a level, or the bank holds at least a number of an item (see ONLY IF).
   3. "Add step". Repeat for the next steps, then "Start the queue".
   A step can also sell, equip, or go on with a saved queue: choose "Sell from the bank",
   "Equip" or "Go to a saved queue" at the end of the skill list (see SELLING, EQUIP and
@@ -291,6 +293,30 @@ With Astrology chosen, the goal list has two more entries:
   Both work with "or" too: "until 10 minor node unlocks are earned, or for 30 minutes".
 
 
+ONLY IF
+-------
+"Only if", under a step's goals, decides whether the step is taken at all. When the step's
+turn comes and it does not hold, the step is not taken this round and the queue goes on with
+the next one. For example, in one loop that makes every kind of bar: mine coal only if Mining
+is level 85+, so no coal is mined for Dragonite Bars before you can mine the ore.
+  - Two kinds: "a skill is at least level" (every skill, and Agility's techniques) and "the
+    bank holds at least" a number of an item.
+  - Next to it you see the number now and whether it holds ("now 61: not met").
+  - It is looked at once, when the step's turn comes. A step that has started is never
+    stopped by it, also when it waits for materials or you pause and start again.
+  - A Sell, Equip or "Go to a saved queue" step is looked at once the steps before it are
+    through.
+  - A step that was not taken shows "not taken: only if Mining is level 85+ (now 61)" in
+    grey: nothing went wrong.
+  - With "Start over at the end" it is looked at again every round, so the same loop starts
+    doing the step once you have the level. In lanes, a lane that took nothing because of it
+    starts again as soon as it holds, while another lane keeps the queue going.
+  - Side by side (Multitask), a step whose condition an earlier step is still working on
+    (that step trains the skill or makes the item) waits for it first.
+  - A round in which nothing at all could be taken still ends the queue, as before.
+  - It is kept in saved queues and share codes (AQ8:...).
+
+
 MASTERY TASKS
 -------------
 "a mastery task is complete" ends a step once one of the Mastery Guild's tasks is done, e.g.
@@ -405,10 +431,10 @@ Press "Saved queues" at the top of the window.
     "Stop the whole queue when", AQ3:...; with food for a skill, "the food runs out" or a stop
     "when a round is over", AQ4:...; with a step of three or four goals, AQ5:...; with a
     toolbelt item or "a toolbelt item runs out", AQ6:...; with an Agility technique as a level
-    goal, AQ7:...). Paste it in a chat. A version older
+    goal, AQ7:...; with a step's "only if", AQ8:...). Paste it in a chat. A version older
     than 0.10 cannot read an AQ2 code, one older than 0.12 an AQ3 code, one older than 0.13 an
-    AQ4 code, one older than 0.15 an AQ5 code, one older than 0.17 an AQ6 code and one older
-    than 0.18 an AQ7 code: it
+    AQ4 code, one older than 0.15 an AQ5 code, one older than 0.17 an AQ6 code, one older
+    than 0.18 an AQ7 code and one older than 0.19 an AQ8 code: it
     refuses it instead of running the queue without those parts. A code made by a newer version
     than yours says so: update the mod to read it.
   - To use somebody's code: paste it into the box and press Import, then Load it.

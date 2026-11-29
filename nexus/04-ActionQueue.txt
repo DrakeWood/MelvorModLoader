@@ -15,12 +15,17 @@ GEREKSINIM (Requirements):
 Melvor Mod Loader (link the loader's mod page)
 
 YUKLENECEK DOSYALAR (MelvorModLoader_src klasorunden):
-MAIN FILE:  dist\ActionQueue-0.18.0.zip   (name: Action Queue, version 0.18.0)  -  0.17.2 dosyasini Archived yap
+MAIN FILE:  dist\ActionQueue-0.19.0.zip   (name: Action Queue, version 0.19.0)  -  0.18.0 dosyasini Archived yap
 
 YUKLENECEK GORUNTULER (MelvorModLoader_src klasorunden):
 Dev\shots\sira-2-pencere.png (main image), sira-5-yan-yana.png, sira-3-plan.png, sira-4-kayitli.png, sira-1-ekran-seridi.png
 
 DEGISIKLIK LISTESI (Changelogs sekmesi):
+0.19.0
+- New: "only if" on a step. Tick it under the goals and the step is only taken when a skill is at least a level, or the bank holds at least a number of an item, as its turn comes. Otherwise it is not taken this round and the queue goes on. One loop that makes every bar can mine coal only if Mining is high enough for the ore, and starts doing it by itself once you get the level (asked on Nexus, thank you!)
+- It works for Sell, Equip and "Go to a saved queue" steps too, and is looked at again every round with "start over"
+- Share codes with it start with AQ8: (older versions refuse them)
+
 0.18.0
 - New: Agility techniques as a goal. "A skill reaches this level" lists Climbing, Jumping, Evading, Balancing and Rappelling right after Agility, so a course can run until a technique reaches the level you want (up to 40). If the path chosen on the course gives that technique no XP, the step says so (asked on Nexus, thank you!)
 - Improved: "a mastery task is complete" picks the recipe's own task for crafting skills. Smithing tasks name a group ("Copper Gear Melee Weapons"), so until now nothing was picked and you had to search. Tasks about the bars it uses ("Preserve 50 Dragonite Bars") come after (asked on Nexus, thank you!)
@@ -181,7 +186,10 @@ Not a cheat: it only presses the buttons you would press, at the moment you woul
 [center][b][url=https://discord.gg/q6aexZZSAf]Join Discord for updates, support and feedback[/url]  |  [url=https://falorfrozen-cmd.github.io/MelvorModLoader/]Wiki and guides[/url]  |  [url=https://github.com/falorfrozen-cmd/MelvorModLoader]Source on GitHub[/url]  |  [url=https://www.patreon.com/cw/ModPact]Support on Patreon[/url][/b][/center]
 
 [size=5][b]Start here[/b][/size]
-This is Action Queue [b]0.18.0[/b], tested on game version [b]0.11.7[/b] (the update of 25 November 2026) with Melvor Mod Loader 0.3.0. Open a character and press [b]F6[/b] (or use the [b]Mods[/b] button in the top bar, where the key can be changed). Drag the window by its title bar to put it where you like; a double-click there centres it again. Its right edge and bottom-right corner make it bigger.
+This is Action Queue [b]0.19.0[/b], tested on game version [b]0.11.7[/b] (the update of 25 November 2026) with Melvor Mod Loader 0.3.0. Open a character and press [b]F6[/b] (or use the [b]Mods[/b] button in the top bar, where the key can be changed). Drag the window by its title bar to put it where you like; a double-click there centres it again. Its right edge and bottom-right corner make it bigger.
+
+[size=5][b]New in 0.19: only if[/b][/size]
+Tick [b]only if[/b] under a step's goals and the step is only taken when a skill is at least a level, or the bank holds at least a number of an item, as its turn comes. If not, it is not taken this round and the queue goes on. With "start over" it is looked at again every round, so one loop that makes every kind of bar can mine coal only if Mining is high enough for the ore, and starts doing it once you have the level. The row shows the number now and whether it holds.
 
 [size=5][b]New in 0.18: Agility techniques, mastery tasks for recipes[/b][/size]
 [b]A skill reaches this level[/b] now lists Agility's techniques right after Agility, so a course can run until Climbing reaches technique level 20. A technique goes up to 40; if the path you chose on the course gives that technique no XP, the step says so. For a recipe, [b]a mastery task is complete[/b] now picks the recipe's own task: a Copper Sword gets "Create 500 Copper Gear Melee Weapons", something made from Dragonite Bars gets "Preserve 50 Dragonite Bars".
