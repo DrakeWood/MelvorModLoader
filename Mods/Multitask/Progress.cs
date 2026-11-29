@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using GamesByMalcs.Melvor2.Components.Actions;
+using GamesByMalcs.Melvor2.Components.CombatAreas;
 using GamesByMalcs.Melvor2.Data.Items;
 using GamesByMalcs.Melvor2.Data.Recipes;
 using GamesByMalcs.Melvor2.Entities.Agility;
+using GamesByMalcs.Melvor2.Entities.Combat;
 using GamesByMalcs.Melvor2.Entities.Herblore;
 using GamesByMalcs.Melvor2.Entities.Hunting;
 using GamesByMalcs.Melvor2.Entities.Thieving;
@@ -32,6 +34,8 @@ public static class Progress
         int TrapFails, string Trap, bool Bait, bool FailedOnce, int SurveyFails) : Note(Target);
     /// <summary>An Agility run: the course, its path, the obstacle reached, every obstacle's mark and the run's time so far.</summary>
     sealed record Run(string Target, string Path, int Obstacle, AgilityObstacleStatus[] Marks, ulong Ticks) : Note(Target);
+    /// <summary>A dungeon (0.7.2, reported on Nexus): the dungeon and how many of its monsters have come (the one being fought included).</summary>
+    sealed record DungeonRun(string Target, int Progress) : Note(Target);
 
     /// <summary>
     /// Set up just before Multitask starts an Agility run again, given back right after the start (Dispose): the course's
@@ -75,6 +79,9 @@ public static class Progress
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_CurrentTick")] static extern ulong GetTicks(ActiveAgilityCoursePath p);
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "set_CurrentTick")] static extern void SetTicks(ActiveAgilityCoursePath p, ulong value);
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "set_EntryCost")] static extern void SetEntryCost(AgilityCourse c, RecipeIngredients? value);
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "set_CurrentProgress")] static extern void SetDungeonProgress(CombatAreasComponent c, int value);
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "CleanupSpawning")] static extern void CleanupSpawning(CombatActionComponent c);
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "StartSpawning")] static extern void StartSpawning(CombatActionComponent c);
 
     public static Action<string> Log { get; set; } = _ => { };
 
@@ -89,8 +96,17 @@ public static class Progress
     /// <summary>Notes the progress of a stepped action each time the game moves it on, and when it starts.</summary>
     public static void Watch(ActionComponent action)
     {
-        if (action is not (ThievingActionComponent or HerbloreActionComponent or HuntingActionComponent or AgilityActionComponent)) return;
+        if (action is not (ThievingActionComponent or HerbloreActionComponent or HuntingActionComponent or AgilityActionComponent or CombatActionComponent)) return;
         if (s_watched.TryGetValue(action, out _)) return;
+        // A dungeon: noted each time its next monster comes (0.7.2). The game unselects the dungeon when the fight stops
+        // (its count goes back to 0): that is not noted, the action has stopped by then.
+        if (action is CombatActionComponent && action.Entity is CombatEntity fighter)
+        {
+            fighter.Areas.CurrentProgressChanged += (_, _) => Take(action);
+            s_watched.Add(action, fighter);
+            Take(action);
+            return;
+        }
         // After the game's own step (added after its handler, so it runs after it). When that step ended the action
         // (the last trap, the last herb, a full bank, a death), the heist, hunt or potion is over: nothing to put back.
         EventHandler moved = (_, _) =>
@@ -141,6 +157,8 @@ public static class Progress
                 // only a path that has started (its fee paid); before that there is no run to keep
                 AgilityActionComponent { CurrentPath: { IsActive: true } p } => new Run(p.Course.Course.Id, p.Path.Id, p.CurrentObstacleIndex,
                     p.Obstacles.Select(o => o.Status).ToArray(), GetTicks(p)),
+                CombatActionComponent when action.Entity is CombatEntity { Areas: { CurrentArea.Area: Dungeon d, CurrentProgress: > 0 } areas }
+                    => new DungeonRun(d.Id, areas.CurrentProgress),
                 _ => null,
             };
             // (the offline catch-up runs the game's steps on a thread of its own)
@@ -236,6 +254,16 @@ public static class Progress
                     SetTicks(p, n.Ticks);
                     agility.ActionTimer?.StartWithInterval(p.CurrentObstacle.Stats.Interval.Value);
                     told = $"obstacle {n.Obstacle + 1} of {p.Obstacles.Count}";
+                    break;
+                // The same dungeon, just started again by Multitask: the game began it at its first monster (still coming in,
+                // not fighting yet). That one goes, and the monster the run had reached comes instead (its health full again).
+                case CombatActionComponent fight when note is DungeonRun n && fight.Entity is CombatEntity { Areas: var areas }
+                                                      && areas.CurrentArea?.Area.Id == n.Target && areas.CurrentProgress <= 1
+                                                      && n.Progress > 1 && n.Progress <= areas.MaxProgress && fight.State == CombatActionState.Spawning:
+                    CleanupSpawning(fight);
+                    SetDungeonProgress(areas, n.Progress - 1);
+                    StartSpawning(fight);
+                    told = $"dungeon monster {n.Progress} of {areas.MaxProgress}";
                     break;
             }
         }
