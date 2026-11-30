@@ -2309,6 +2309,16 @@ public static class Queue
         step.RetryAt = s_clock + RetrySeconds;
 
         var target = new Target(step.TargetId, step.Name, step.Extra);
+        // The character already does just this (the player's half-made potion, a hunt under way, the same fight or
+        // dungeon): the step takes it over as it runs. Starting it again would stop it first and throw away the progress
+        // of the action under way (a Nexus report, 30 Nov). A step with its own way of making (the Sacrificial Anvil
+        // switch) takes over only when that way is the one set now.
+        if (Targets.IsDoing(action, target) && (step.Mode == null || Targets.ModeOf(action, target.Id) == step.Mode))
+        {
+            if (s_idleOwned && Idle?.Entity == step.Entity) s_idleOwned = false;   // (the idle action's skill is the step's now)
+            NowRunning(game, step, action, "took over what was already running");
+            return;
+        }
         bool earlier = MoreComing(game, step, action, target);
         string problem;
         if (earlier)
@@ -2352,6 +2362,12 @@ public static class Queue
             else End(step, StepStatus.Skipped, Lang.F("state.skipped_because", "skipped: {why}", ("why", problem)));
             return;
         }
+        NowRunning(game, step, action, othersAtWork ? "started beside the others" : "started");
+    }
+
+    /// <summary>The step's action runs now (started by the step, or taken over as it ran): the step counts from here.</summary>
+    static void NowRunning(Game game, Step step, ActionComponent action, string how)
+    {
         if (!step.Ran)
         {
             step.Seconds = step.SecondsBefore;   // (0, or what it had run before a pause)
@@ -2366,7 +2382,7 @@ public static class Queue
         s_workedThisRound = true;
         s_laneRan.Add(LaneOf(step));
         s_died = false;
-        Trace($"{Number(step)}: started{(othersAtWork ? " beside the others" : "")}{(step.Until is Until.Item or Until.ItemLeft or Until.Made ? $", bank holds {Owned(game, step):N0} {step.SubjectName}" : "")}{(step.Until is Until.Made or Until.Times or Until.Spent && step.CountBefore > 0 ? $", {step.CountBefore:N0} counted before the pause" : "")}");
+        Trace($"{Number(step)}: {how}{(step.Until is Until.Item or Until.ItemLeft or Until.Made ? $", bank holds {Owned(game, step):N0} {step.SubjectName}" : "")}{(step.Until is Until.Made or Until.Times or Until.Spent && step.CountBefore > 0 ? $", {step.CountBefore:N0} counted before the pause" : "")}");
     }
 
     /// <summary>

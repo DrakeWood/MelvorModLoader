@@ -15,12 +15,15 @@ GEREKSINIM (Requirements):
 Melvor Mod Loader (link the loader's mod page)
 
 YUKLENECEK DOSYALAR (MelvorModLoader_src klasorunden):
-MAIN FILE:  dist\ActionQueue-0.19.0.zip   (name: Action Queue, version 0.19.0)  -  0.18.0 dosyasini Archived yap
+MAIN FILE:  dist\ActionQueue-0.19.1.zip   (name: Action Queue, version 0.19.1)  -  0.19.0 dosyasini Archived yap
 
 YUKLENECEK GORUNTULER (MelvorModLoader_src klasorunden):
 Dev\shots\sira-2-pencere.png (main image), sira-5-yan-yana.png, sira-3-plan.png, sira-4-kayitli.png, sira-1-ekran-seridi.png
 
 DEGISIKLIK LISTESI (Changelogs sekmesi):
+0.19.1
+- Fixed: starting the queue while your character was already doing the step's action (half way through a potion or a hunt) stopped it and started it again from the beginning, so that action's progress was lost. A step for what your character is already doing now takes it over as it runs. The same goes for Start after a pause, and for a fight or dungeon already under way (reported on Nexus, thank you!)
+
 0.19.0
 - New: "only if" on a step. Tick it under the goals and the step is only taken when a skill is at least a level, or the bank holds at least a number of an item, as its turn comes. Otherwise it is not taken this round and the queue goes on. One loop that makes every bar can mine coal only if Mining is high enough for the ore, and starts doing it by itself once you get the level (asked on Nexus, thank you!)
 - It works for Sell, Equip and "Go to a saved queue" steps too, and is looked at again every round with "start over"
@@ -186,7 +189,7 @@ Not a cheat: it only presses the buttons you would press, at the moment you woul
 [center][b][url=https://discord.gg/q6aexZZSAf]Join Discord for updates, support and feedback[/url]  |  [url=https://falorfrozen-cmd.github.io/MelvorModLoader/]Wiki and guides[/url]  |  [url=https://github.com/falorfrozen-cmd/MelvorModLoader]Source on GitHub[/url]  |  [url=https://www.patreon.com/cw/ModPact]Support on Patreon[/url][/b][/center]
 
 [size=5][b]Start here[/b][/size]
-This is Action Queue [b]0.19.0[/b], tested on game version [b]0.11.7[/b] (the update of 25 November 2026) with Melvor Mod Loader 0.3.0. Open a character and press [b]F6[/b] (or use the [b]Mods[/b] button in the top bar, where the key can be changed). Drag the window by its title bar to put it where you like; a double-click there centres it again. Its right edge and bottom-right corner make it bigger.
+This is Action Queue [b]0.19.1[/b], tested on game version [b]0.11.7[/b] (the update of 25 November 2026) with Melvor Mod Loader 0.3.0. Open a character and press [b]F6[/b] (or use the [b]Mods[/b] button in the top bar, where the key can be changed). Drag the window by its title bar to put it where you like; a double-click there centres it again. Its right edge and bottom-right corner make it bigger.
 
 [size=5][b]New in 0.19: only if[/b][/size]
 Tick [b]only if[/b] under a step's goals and the step is only taken when a skill is at least a level, or the bank holds at least a number of an item, as its turn comes. If not, it is not taken this round and the queue goes on. With "start over" it is looked at again every round, so one loop that makes every kind of bar can mine coal only if Mining is high enough for the ore, and starts doing it once you have the level. The row shows the number now and whether it holds.
@@ -334,6 +337,7 @@ On its own the queue does one step after another. Add the [url=https://www.nexus
 [list]
 [*][b]Never bypasses requirements.[/b] A step you are not allowed to do yet, or have no materials for, is marked "skipped" with the reason, and the next one starts.
 [*][b]You stay in charge.[/b] Start something else by hand and the queue pauses instead of fighting you. Press the game's Stop on a step and the queue moves on without it. "Remove all" also stops what the running step had started.
+[*]If your character is already doing what a step asks for (half way through a potion or a hunt), the step takes it over as it is instead of starting it again.
 [*][b]Out of ammo ends the fight.[/b] When your bow has no arrows left (or your spell no runes), the fight step ends and the queue moves on, instead of standing in the fight while the monster hits you.
 [*][b]Death pauses it.[/b] If your character dies the queue stops and does not walk back into the fight, even with "start over" switched on.
 [*][b]Runs while the game is closed too.[/b] During offline progress the queue moves on to its next steps, fights included. After a restart it carries on where it was.

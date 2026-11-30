@@ -1,4 +1,4 @@
-Action Queue 0.19.0  -  a mod for Melvor Idle 2
+Action Queue 0.19.1  -  a mod for Melvor Idle 2
 ==============================================
 
 Chains actions: do one thing until a goal is reached, then start the next. For example:
@@ -496,6 +496,11 @@ GOOD TO KNOW
   If you press the game's Stop on a step, the queue moves on without that step.
 - After a pause, "Start the queue" carries on: finished steps stay finished, wherever
   they have been moved.
+- A step for what your character is already doing (the same tree, potion, hunt, monster or
+  dungeon) takes it over as it runs, also when you press Start after a pause. The action
+  under way is not started again, so a half-made potion or a hunt keeps its progress
+  (since 0.19.1). A step for something else in that skill stops it and starts its own, and
+  so does a Sacrificial Anvil step whose switch is set the other way.
 - "Remove all" (or removing the step that is running) also stops what that step had started.
   "Pause" leaves your character doing what it was doing.
 - If your character dies, the queue pauses and does not walk back into the fight.
