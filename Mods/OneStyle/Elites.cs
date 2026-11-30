@@ -86,6 +86,12 @@ public static partial class Elites
         get => s_progress.NoDeathPenalty;
         set { s_progress.NoDeathPenalty = value; s_dirty = true; }
     }
+    /// <summary>The drop filter of this character (RareItems.KeepDrops); kept with the elite progress, never in the save.</summary>
+    public static int KeepDrops
+    {
+        get => s_progress.KeepDrops;
+        set { s_progress.KeepDrops = value; s_dirty = true; }
+    }
 
     public static void LoadInfo(string modDir) => s_info = EliteStore.LoadInfo(modDir);
     public static EliteInfo? InfoOf(string enemyId) => s_info.TryGetValue(enemyId, out EliteInfo? i) ? i : null;

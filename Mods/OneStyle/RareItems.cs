@@ -179,6 +179,30 @@ public static partial class RareItems
     public static string StyleOf(Item item) =>
         item.Capabilities.TryGet(out WeaponCapability? w) && w.Type.Stances.Count > 0 ? w.Type.Stances[0].CombatStyle.Id : "";
 
+    /// <summary>
+    /// A javelin, boomerang or throwing hammer: a weapon that is its own ammo. The game uses one up with every attack
+    /// (PlayerComponent.OnAttack -> EquipmentComponent.ConsumeAmmo), so a rare one would be gone after its first throw.
+    /// </summary>
+    public static bool IsThrown(Item item) =>
+        item.Capabilities.TryGet(out WeaponCapability? w) && w.RequiredAmmoType != null
+        && item.Capabilities.TryGet(out EquipmentCapability? e) && (e.AmmoType == w.RequiredAmmoType || e.CanEquipQuantity);
+
+    /// <summary>A weapon that shoots arrows or bolts from the ammo slot (bows, crossbows).</summary>
+    static bool ShootsAmmo(Item item) =>
+        item.Capabilities.TryGet(out WeaponCapability? w) && w.RequiredAmmoType != null && !IsThrown(item);
+
+    /// <summary>
+    /// An affix that can do something on this piece of gear: "of the Quiver" (keep ammo) only on a weapon that uses
+    /// arrows or bolts, "of Runes" only on a magic weapon (0.5.0: a rare javelin is never used up, a sword uses no runes).
+    /// </summary>
+    static bool Fits(AffixDef a, Item baseItem) =>
+        SlotOf(baseItem) != "Weapon" || a.Id switch
+        {
+            "Quiver" => ShootsAmmo(baseItem),
+            "Runes" => StyleOf(baseItem) == "MelvorBase:Magic",
+            _ => true,
+        };
+
     static List<Item>? s_bases;
 
     /// <summary>
@@ -238,11 +262,17 @@ public static partial class RareItems
     /// <summary>The best tier an item level can roll: T5 always, T4 from 15, T3 from 35, T2 from 60, T1 from 85.</summary>
     public static int BestTier(int iLvl) => iLvl >= 85 ? 1 : iLvl >= 60 ? 2 : iLvl >= 35 ? 3 : iLvl >= 15 ? 4 : 5;
 
+    /// <summary>
+    /// The tier of one affix: the best the item level allows 60% of the time, one lower 40%. Until 0.4.0 it could be two
+    /// lower (50/35/15), which a player found too wide (Nexus, 30 Nov 2026; Codex and Gemini agreed on 60/40).
+    /// </summary>
+    public static int RollTier(int iLvl, double r) => Math.Min(5, BestTier(iLvl) + (r < 0.60 ? 0 : 1));
+
     public static RolledItem Roll(Game game, Item baseItem, Rarity rarity, int iLvl, string style)
     {
         string slot = SlotOf(baseItem);
         int count = rarity switch { Rarity.Magic => 2, Rarity.Rare => 3, Rarity.Rare4 => 4, _ => 0 };
-        var pool = Affixes.Values.Where(a => a.Slots.Contains(slot)).ToList();
+        var pool = Affixes.Values.Where(a => a.Slots.Contains(slot) && Fits(a, baseItem)).ToList();
         var chosen = new List<RolledAffix>();
         int prefixes = 0, suffixes = 0;
         var groups = new HashSet<string>();
@@ -254,9 +284,7 @@ public static partial class RareItems
             if (a.Prefix ? prefixes >= 2 : suffixes >= 2) continue;
             if (rarity == Rarity.Magic && (a.Prefix ? prefixes >= 1 : suffixes >= 1)
                 && pool.Any(p => p.Prefix != a.Prefix && chosen.All(c => c.Id != p.Id))) continue;   // Magic: one of each when it can
-            int best = BestTier(iLvl);
-            double r = s_rng.NextDouble();
-            int tier = Math.Min(5, best + (r < 0.50 ? 0 : r < 0.85 ? 1 : 2));
+            int tier = RollTier(iLvl, s_rng.NextDouble());
             var (min, max) = a.Range(tier);
             double value = Math.Round(min + a.Step * s_rng.Next(0, (int)Math.Round((max - min) / a.Step) + 1), 1);
             string affixStyle = a.Id == "Mastery" ? (style != "" ? style : StyleOf(baseItem) is { Length: > 0 } s ? s
@@ -336,13 +364,23 @@ public static partial class RareItems
     internal static Item Register(Game game, DataRegistry<Item> registry, RolledItem record, Item baseItem, EquipmentCapability cap,
         ModifierValues bonuses, Godot.Texture2D icon, double price)
     {
-        // never used up: a rare or unique item made from ammo or a thrown weapon would be gone after its first attack
-        var equipment = new EquipmentCapability(cap.Type, cap.OccupiesSlots?.ToList(), RequirementsFor(game, record, baseItem, cap), cap.Stats, bonuses, cap.CanEquipQuantity,
-            cap.ConsumesOn == null ? null : new List<GamesByMalcs.Melvor2.Triggers.Trigger>(), cap.Attacks?.ToList(), cap.AmmoType);
+        // never used up: a rare or unique item made from ammo or a thrown weapon would be gone after its first attack.
+        // A thrown weapon (javelin, boomerang, throwing hammer) is its own ammo: the game takes one with each attack
+        // whatever ConsumesOn says, so the rare one needs no ammo at all and is a weapon you keep (0.5.0; until then a
+        // rare javelin was gone after its first throw). Rebuilt like this on every load, rerolls keep it.
+        bool thrown = IsThrown(baseItem);
+        var equipment = new EquipmentCapability(cap.Type, cap.OccupiesSlots?.ToList(), RequirementsFor(game, record, baseItem, cap), cap.Stats, bonuses,
+            thrown ? false : cap.CanEquipQuantity,
+            thrown || cap.ConsumesOn == null ? null : new List<GamesByMalcs.Melvor2.Triggers.Trigger>(), cap.Attacks?.ToList(), thrown ? null : cap.AmmoType);
         var caps = new TypeDictionary<ItemCapability>();
         foreach (ItemCapability c in baseItem.Capabilities)
         {
             if (c is EquipmentCapability) continue;
+            if (thrown && c is WeaponCapability w)
+            {
+                caps.Add(new WeaponCapability(w.Type, w.DamageType, w.Elements.ToList(), null));
+                continue;
+            }
             s_add.MakeGenericMethod(c.GetType()).Invoke(caps, new object[] { c });
         }
         caps.Add(equipment);

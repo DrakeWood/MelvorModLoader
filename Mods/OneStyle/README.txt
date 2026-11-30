@@ -1,4 +1,4 @@
-One Style 0.4.0  -  a mod for Melvor Idle 2
+One Style 0.5.0  -  a mod for Melvor Idle 2
 ==========================================
 
 Play the whole game with one combat style: melee, ranged or magic. Pick your class once
@@ -167,7 +167,7 @@ Rarity, and its colour (on the name, and as a frame in the bank and on worn slot
   burn and one stun per item.
 
 Who drops what:
-    Any monster          2% a kill: 1% a Magic item, 1% a Rare item (1 in 5 with 4 affixes)
+    Any monster          0.5% a kill: 0.25% a Magic item, 0.25% a Rare item (1 in 5 with 4 affixes)
     Champion             1 item: Magic 60%, Rare 33%, Rare with 4 affixes 7%
     Unique               2 items: a Rare (1 in 5 with 4 affixes), then one as from a Champion,
                          plus the Unique's own item (see below)
@@ -198,14 +198,16 @@ Who drops what:
   rare items dropped. Its "?" opens this explanation in the One Style window (Elites page,
   "How rare drops work").
   Most rare items come from Champions: about 6 kills in 100 are a Champion and it always
-  drops one. (Cheat Menu's faster respawns mean more kills a minute, so more of everything.)
+  drops one. Until 0.5.0 any monster dropped 2% a kill and banks filled overnight; now it is
+  0.5%, and the drop filter below keeps only what you want. (Cheat Menu's faster respawns mean more kills a minute, so more of everything.)
   The game has no picture yet for a few pieces of gear (Beastslayer armour, Storm Fang...):
   they never come as rare items.
 
 Item level and tiers: the item level is the monster's combat level (+5, see above). It sets
 the best tier an affix can roll:
     item level  1-14: T5    15-34: T4    35-59: T3    60-84: T2    85+: T1
-  An affix rolls its best tier half the time, one lower 35%, two lower 15%. T1 is the highest.
+  An affix rolls its best tier 60% of the time and one tier lower 40% (until 0.5.0 it could
+  be two lower). T1 is the highest.
   Every tier has its own range and the ranges never overlap.
   The item card. Every effect of a rare item is written once, in the part it comes from:
     Rare  ·  Scabjaw Beast Gauntlets  ·  item level 88
@@ -257,8 +259,8 @@ The 48 affixes (X = the rolled value; the best tier's range; where it can roll):
     of Warding       X% chance to take no damage from a hit  (T1: 5-6; offhand, body)
     of Mending       +X% healing from food  (T1: 13-17; amulet, ring, cape)
     of Thrift        X% chance to keep the food you eat  (T1: 9-12; cape, gloves, amulet)
-    of Runes         X% chance to keep runes  (T1: 30-40; weapon, offhand, cape)
-    of the Quiver    X% chance to keep ammo  (T1: 23-29; weapon, cape)
+    of Runes         X% chance to keep runes  (T1: 30-40; magic weapon, offhand, cape)
+    of the Quiver    X% chance to keep ammo  (T1: 23-29; bow or crossbow, cape)
     of Devotion      X% chance to keep prayer points  (T1: 14-17; helmet, amulet, weapon)
     of Plenty        X% chance to double combat loot  (T1: 5-6; ring, amulet, helmet)
     of Coin          X% chance to double gold from monsters  (T1: 48-63; ring, gloves)
@@ -294,9 +296,19 @@ The 48 affixes (X = the rolled value; the best tier's range; where it can roll):
   bonuses count once (six rare Silver Topaz Rings give their +3 attack bonuses once).
   of Momentum: its 4 seconds run only while you fight; waiting for the next monster does not
   use them up.
-  A full bank: the One Style window (Elites page) has "Sell unlocked Magic items": it sells every
-  Magic item in your bank that you have not locked, at its price. Rare and Unique items are never
-  sold by it. Drops that did not fit wait and go in when there is room (the window counts them).
+  Javelins, boomerangs and throwing hammers (new in 0.5.0): the game uses one up with every
+  throw, so a rare one was gone after its first attack. A rare one now needs no ammo and is
+  never used up; its card says so. Rare ones still in your bank or hands are fixed too (one
+  already thrown is gone). Arrows and bolts
+  never come as rare items.
+  The drop filter (new in 0.5.0): the One Style window (Elites page, "How rare drops work") has
+  "New drops": Keep every drop, Keep Rare and better, or Keep only Rare with 4 affixes. A drop
+  it does not keep never reaches your bank: it is sold at once for its price, also when the
+  bank is full, and the window counts them. Unique items, what you open from a dungeon chest
+  and Bulk Sell's own auto-sell rules are not touched by it. It is kept per character.
+  A full bank: the same page has "Sell unlocked Magic items": it sells every Magic item in your
+  bank that you have not locked, at its price. Rare and Unique items are never sold by it.
+  Drops that did not fit wait and go in when there is room (the window counts them).
 
 Unique items (58): each belongs to one monster's Unique and drops 15% of the times you kill
 that Unique (no guarantee, also not on the first kill: they are worth farming). In a combat
@@ -496,6 +508,18 @@ and include it when you ask for help.
 
 CHANGES
 -------
+0.5.0
+- Fixed: a rare javelin, boomerang or throwing hammer was used up by its first throw. It now
+  needs no ammo and is never used up (rare ones still in your bank or hands are fixed too).
+  Thanks for the report!
+- Fewer drops: a normal monster drops a rare item 0.5% of the time (was 2%). Champions and
+  Uniques drop as before
+- A drop filter: keep every drop, Rare and better, or only Rare with 4 affixes; the rest is
+  sold at once for its price, also with a full bank (Elites page)
+- Tighter rolls: an affix is its best tier 60% of the time and one lower 40% (it could be
+  two lower). "of the Quiver" only comes on bows and crossbows, "of Runes" only on magic
+  weapons, where they do something
+
 0.4.0
 - The item card (25 November 2026): affixes once with their tiers (Alt: ranges), the base
   item's own bonus in a box of its own, a Unique's power and fixed bonuses apart; the game's

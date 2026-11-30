@@ -395,20 +395,36 @@ public sealed class ClassWindow
         v.AddChild(Text("How rare drops work", Style.Text, 15));
         v.AddChild(Bullet("Magic (blue) has 2 affixes, Rare (yellow) 3, one in five 4, Unique (orange) is a fixed item of one monster's Unique. "
                           + "They go straight into your bank with a coloured frame."));
-        v.AddChild(Bullet("A normal kill: 1% Magic and 1% Rare. A Champion always drops 1 (Magic 60%, Rare 33%, Rare with 4 affixes 7%). "
+        v.AddChild(Bullet("A normal kill: 0.25% Magic and 0.25% Rare. A Champion always drops 1 (Magic 60%, Rare 33%, Rare with 4 affixes 7%). "
                           + "A Unique drops 2 (1 Rare, 1 with a Champion's chances) and 15% its own Unique item. Champions are about 6 kills in 100, "
                           + "so most rare items come from them."));
         v.AddChild(Bullet("The item level is the monster's combat level (+5 on your Slayer task or from a dungeon's last boss, which also gives "
                           + "one more item). It sets the best affix tier: T5 below 15, T4 from 15, T3 from 35, T2 from 60, T1 from 85. "
-                          + "You need about 80% of the item level to wear it."));
+                          + "Each affix is that best tier 60% of the time and one tier lower 40%. You need about 80% of the item level to wear it."));
         v.AddChild(Bullet("The gear is any piece near the monster's level, not only its own drops (a Golbin can drop a rare Stone Sword, never "
                           + "a level 50 item); every slot is as likely, weapons only of your class's style. A monster's drop list shows them all "
                           + "(\"Show possible items\"); the percentage there is the share of its rare drops, not a chance per kill."));
         v.AddChild(Bullet("Dungeon gear (the Blood and Drowned sets, Starblighted, Black Dragon Boots...) comes rare only from its own dungeon: "
                           + "gear out of its chest can come rare (Magic 20%, Rare 8%, Rare with 4 affixes 2%), and its last boss's rare drops are "
                           + "that dungeon's gear as often as the chest gives gear. A Champion last boss gives the dungeon's reward 3 times, a Unique 6."));
+        v.AddChild(Bullet("A rare javelin, boomerang or throwing hammer is never used up: it needs no ammo and stays in your hand."));
         v.AddChild(Bullet("Hold Alt over a rare item to see each affix's tier and range. Ember rerolls a Magic or Rare item's numbers in the bank. "
-                          + "Too many? Bulk Sell's \"Auto-sell\" sells the ones you do not want as they drop."));
+                          + "Too many? Choose below which new drops reach your bank: the others are sold at once for their price, even when "
+                          + "the bank is full. Unique items, dungeon chests and Bulk Sell's own \"Auto-sell\" rules are not touched by it."));
+        // one line: the label and the choice at their own widths (a wrapping label in a row shrinks to a letter a line)
+        var keepRow = new HBoxContainer();
+        keepRow.AddThemeConstantOverride("separation", 10);
+        keepRow.AddChild(Style.Label("New drops:", Style.Text, 13));
+        var keep = new OptionButton { FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(280, 0),
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            TooltipText = "Which new rare drops from monsters go into your bank. The others are sold at once (gold, also with a full bank)." };
+        foreach (string name in RareItems.KeepDropsNames) keep.AddItem(name);
+        keep.Selected = RareItems.KeepDrops;
+        keep.ItemSelected += i => { RareItems.KeepDrops = (int)i; Repaint(); };
+        keepRow.AddChild(keep);
+        v.AddChild(keepRow);
+        if (RareItems.FilteredCount > 0)
+            v.AddChild(Text($"Since you opened this character the filter sold {RareItems.FilteredCount:N0} drop(s) for {RareItems.FilteredGold:N0} gold.", Style.Good, 12));
         foreach (RolledItem r in RareItems.LastDrops.GetRange(0, System.Math.Min(8, RareItems.LastDrops.Count)))
         {
             Label l = Text($"{RareItems.RarityName(r.Rarity)}: {r.Name}", RareItems.Colors[r.Rarity], 12);
@@ -430,7 +446,7 @@ public sealed class ClassWindow
             Repaint();
         };
         row.AddChild(normal);
-        // the bank fills fast at 2% a kill: one press sells every Magic item you have not locked (denge-2 11)
+        // one press sells every Magic item you have not locked (denge-2 11)
         var sell = new Button { Text = "Sell unlocked Magic items", FocusMode = Control.FocusModeEnum.None,
             TooltipText = "Sells every Magic (blue, 2 affixes) item in your bank at its price, except those you locked in the bank. "
                           + "Rare and Unique items are never sold by this button." };

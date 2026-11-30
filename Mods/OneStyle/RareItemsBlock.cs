@@ -142,6 +142,7 @@ public static partial class RareItems
             v.AddChild(row);
         }
         AddBase(v, baseItem);
+        if (baseItem != null && IsThrown(baseItem)) v.AddChild(BlockLabel(ThrownLine, S.Text, S.AsideSize, wrap: true));
         if (!alt) v.AddChild(BlockLabel("Alt: affix ranges", S.Muted, S.HintSize));
         return v;
     }

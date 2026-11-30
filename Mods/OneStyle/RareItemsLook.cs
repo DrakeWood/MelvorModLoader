@@ -157,10 +157,17 @@ public static partial class RareItems
         var rows = new List<string> { $"{RarityName(record.Rarity)}  ·  {what}  ·  item level {record.ILvl}", "AFFIXES" };
         foreach (RolledAffix r in record.Affixes)
             if (Affixes.TryGetValue(r.Id, out AffixDef? a)) rows.Add("◆ " + (tiers ? AffixLine(a, r, true) : $"{AffixLine(a, r, false)}   T{r.Tier}"));
-        if (BaseItem(record.BaseId) is { } baseItem) rows.Add(BaseLine(baseItem));
+        if (BaseItem(record.BaseId) is { } baseItem)
+        {
+            rows.Add(BaseLine(baseItem));
+            if (IsThrown(baseItem)) rows.Add(ThrownLine);
+        }
         if (!tiers) rows.Add("Alt: affix ranges");
         return string.Join("\n", rows);
     }
+
+    /// <summary>Said on a rare javelin, boomerang or throwing hammer (never in Facts: Bulk Sell counts those lines as affixes).</summary>
+    public const string ThrownLine = "Never used up: it comes back after every throw and needs no ammo.";
 
     /// <summary>The base item's bonus as one line of text ("BASE ITEM BONUS (every X): ..." or "X has no bonus of its own.").</summary>
     static string BaseLine(Item baseItem)

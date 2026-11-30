@@ -77,7 +77,7 @@ public static partial class RareItems
             if (have != null) { tables.RemoveChild(have); have.QueueFree(); }
             return;
         }
-        string key = enemy.Id + "|" + DropStyle() + "|" + PreviewItemLevel(enemy);
+        string key = enemy.Id + "|" + DropStyle() + "|" + PreviewItemLevel(enemy) + "|" + KeepDrops;
         if (have != null && !have.IsQueuedForDeletion() && have.GetMeta("enemy", "").AsString() == key) return;
         if (have != null) { tables.RemoveChild(have); have.QueueFree(); }
 
@@ -140,6 +140,7 @@ public static partial class RareItems
             Row($"Unique ({Pct(unique)} of kills)", "2 items", new Color(1f, 0.6f, 0.3f));
         }
         Note($"Item level {iLvl}{(iLvl > enemy.CombatLevel ? " (Slayer task +5)" : "")}  ·  level {Math.Clamp((int)Math.Round(iLvl * 0.8), 1, 99)}+ to wear");
+        if (KeepDrops > 0) Note($"Your drop filter: {KeepDropsNames[KeepDrops]}. The other drops are sold at once (One Style window).");
         DungeonGear? asBoss = DungeonOfBoss(game, enemy);
         if (asBoss != null)
         {

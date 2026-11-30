@@ -15,7 +15,7 @@ GEREKSINIM (Requirements):
 Melvor Mod Loader 0.3.0 or newer (link the loader's mod page)
 
 YUKLENECEK DOSYALAR (MelvorModLoader_src klasorunden):
-MAIN FILE:  dist\OneStyle-0.4.0.zip   (name: One Style, version 0.4.0)   -  Dev\package.ps1 -Mod OneStyle ile kurulur ve dogrulanir (oyun 0.11.7 icin). Zip'e girecekler: mods\OneStyle\OneStyle.dll, README.txt, data\ (affixes.json, base-levels.json, dungeon-gear.json, elites.json, uniques.json), art\ (champion 179, unique 179, items 58). GIRMEYECEKLER: elites-progress.json, onestyle.json (oyuncunun kendi ilerlemesi ve ayari), OneStyle.dll.old-* dosyalari
+MAIN FILE:  dist\OneStyle-0.5.0.zip   (name: One Style, version 0.5.0)   -  Dev\package.ps1 -Mod OneStyle ile kurulur ve dogrulanir (oyun 0.11.7 icin). Zip'e girecekler: mods\OneStyle\OneStyle.dll, README.txt, data\ (affixes.json, base-levels.json, dungeon-gear.json, elites.json, uniques.json), art\ (champion 179, unique 179, items 58). GIRMEYECEKLER: elites-progress.json, onestyle.json (oyuncunun kendi ilerlemesi ve ayari), OneStyle.dll.old-* dosyalari
 
 YUKLENECEK GORUNTULER (MelvorModLoader_src\Dev\shots\nexus-onestyle; oyun ici olanlar -Window -Only storeshots ile, 20 ve 21 Dev'deki kolaj betigiyle; sira ve Description kutusu):
 00-header.png (HEADER, 1300x372; Dev\OneStyleTools\header.py; Nexus draws the mod name and counters over its lower half, so text stays on top)
@@ -37,6 +37,13 @@ YUKLENECEK GORUNTULER (MelvorModLoader_src\Dev\shots\nexus-onestyle; oyun ici ol
 17-bulksell-rare.png              Bulk Sell 0.3.0 filters rare items by rarity, slot, affix and level
 
 DEGISIKLIK LISTESI (Changelogs sekmesi):
+0.5.0
+- Fixed (reported on Nexus, thank you!): a rare javelin, boomerang or throwing hammer was used up by its first throw. It now needs no ammo and is never used up. Rare ones still in your bank or hands are fixed too (one already thrown is gone)
+- Fewer drops (asked for on Nexus): a normal monster drops a rare item 0.5% of the time instead of 2%. Champions and Uniques drop as before
+- New drop filter on the Elites page: keep every drop, Rare and better, or only Rare with 4 affixes. The rest is sold at once for its price, also when the bank is full
+- Tighter rolls: an affix is its best tier 60% of the time and one tier lower 40% (it could be two lower). "of the Quiver" only rolls on bows and crossbows, "of Runes" only on magic weapons
+- Tested on game 0.11.7 with Melvor Mod Loader 0.3.0
+
 0.4.0
 - Rare items: monsters drop gear as Magic (blue), Rare (yellow) and Unique (orange) items with random affixes (48 of them), tiers by item level (T1 the best, ranges never overlap) and coloured names and bank frames. Hold Alt to see each affix's range
 - 58 Unique items, each from one monster's Unique: 15% a Unique kill (no guarantee). Each has its stats and a special power of its own (58 powers: a second strike, a ringing echo spell, Rage howls, a blood chalice, free extra shots, a ward thief, a death save, elite magnets...)
@@ -77,7 +84,7 @@ One Style also adds Champion and Unique monsters, Magic and Rare gear with rando
 [center][url=https://discord.gg/q6aexZZSAf]Discord (updates, support and feedback)[/url]  |  [url=https://falorfrozen-cmd.github.io/MelvorModLoader/]Wiki and guides[/url]  |  [url=https://github.com/falorfrozen-cmd/MelvorModLoader]Source on GitHub[/url]  |  [url=https://www.patreon.com/cw/ModPact]Support on Patreon[/url][/center]
 
 [size=5][b]Start here[/b][/size]
-This is One Style 0.4.0. It was tested on game version 0.11.7 (25 November 2026) with Melvor Mod Loader 0.3.0. Open a character, press the [b]Mods[/b] button in the top bar and pick [b]One Style[/b]. Choose Melee, Ranged or Magic, or leave it on [b]Off[/b] to keep the game's normal combat rules and still get the elites, rare items and extra ring slots. The choice is kept per character, and you can change it at any time for free.
+This is One Style 0.5.0. It was tested on game version 0.11.7 (25 November 2026) with Melvor Mod Loader 0.3.0. Open a character, press the [b]Mods[/b] button in the top bar and pick [b]One Style[/b]. Choose Melee, Ranged or Magic, or leave it on [b]Off[/b] to keep the game's normal combat rules and still get the elites, rare items and extra ring slots. The choice is kept per character, and you can change it at any time for free.
 
 What it does, in short:
 [list]
@@ -130,7 +137,8 @@ Unique  ·  Stone Helmet  ·  level 1
 [spoiler]
 [b]Drop chances (online kills only):[/b]
 [list]
-[*]Normal monster: 2% per kill (1% Magic with 2 affixes, 1% Rare with 3 affixes; 1 in 5 Rare items rolls 4 affixes).
+[*]Normal monster: 0.5% per kill (0.25% Magic with 2 affixes, 0.25% Rare with 3 affixes; 1 in 5 Rare items rolls 4 affixes). It was 2% until 0.5.0.
+[*]Drop filter (Elites page): keep every drop, Rare and better, or only Rare with 4 affixes. A drop it does not keep is sold at once for its price, also with a full bank. Unique items, dungeon chests and Bulk Sell rules are not touched.
 [*]Champion: 1 guaranteed item (Magic 60%, Rare 33%, Rare with 4 affixes 7%).
 [*]Unique: 2 guaranteed items (1 Rare with 1-in-5 chance of 4 affixes, plus 1 item with Champion odds), plus a 15% chance of that Unique's own Unique item (for the 58 monsters that have one).
 [*]Slayer task or dungeon final boss: +5 item level, and an elite drops 1 extra item.
@@ -140,10 +148,11 @@ Unique  ·  Stone Helmet  ·  level 1
 
 [b]Base items, item level and tiers:[/b]
 [list]
-[*]Base item pool: not limited to the monster's own drops. It picks any non-dungeon-only gear with level in [i][item level - 20, item level + 5][/i] (every slot equally likely; weapons match your class's style, or any style on Off). Every item counts as the higher of its level requirement and the level of its easiest source (e.g. Hypnotic Amulet counts as 75). Ammo, gear without game artwork, collectables, Belra rings and items selling for over 25,000 never roll in the general pool.
-[*]Item level to best tier: 1-14 = T5, 15-34 = T4, 35-59 = T3, 60-84 = T2, 85+ = T1. Each affix rolls the best tier 50% of the time, one tier lower 35%, two tiers lower 15%. Tier ranges never overlap.
+[*]Base item pool: not limited to the monster's own drops. It picks any non-dungeon-only gear with level in [i][item level - 20, item level + 5][/i] (every slot equally likely; weapons match your class's style, or any style on Off). Every item counts as the higher of its level requirement and the level of its easiest source (e.g. Hypnotic Amulet counts as 75). Arrows and bolts, gear without game artwork, collectables, Belra rings and items selling for over 25,000 never roll in the general pool.
+[*]Item level to best tier: 1-14 = T5, 15-34 = T4, 35-59 = T3, 60-84 = T2, 85+ = T1. Each affix rolls the best tier 60% of the time and one tier lower 40%. Tier ranges never overlap.
 [*]Affix rules: at most 2 prefixes and 2 suffixes, never the same affix twice, at most one on-hit DoT (Poison / Bleed / Burn) and one on-hit stun (Stun / Freeze) per item.
 [*]Requirements, prices and bank behaviour: rare items require their base item's skills at no less than 80% of item level (capped at 99); rings, amulets and capes use Hitpoints instead of a combat style so every class can wear them. Unique items require their own level. Rare items count for set bonuses, cannot be upgraded, are excluded from the item log, show [b]Found in: Combat[/b], and sell for 1.5x (Magic), 2.5x (Rare) or 4x (4-affix Rare) base price (Uniques: 5x base, minimum 500 GP). Automatic placeholders do not leave empty ghosts behind when a rare item is sold. If your bank is full, drops wait and enter as soon as you free space.
+[*]Javelins, boomerangs and throwing hammers: the game uses one up with every throw, so a rare one needs no ammo and is never used up (its card says so).
 [/list]
 
 [b]Caps on worn rare item affixes (excess above a cap does nothing):[/b]
@@ -424,7 +433,7 @@ Melvor Idle 2 is in alpha and updates often. This is what keeps your rare items 
 [list=1]
 [*]Install Melvor Mod Loader 0.3.0 or newer first (see Requirements).
 [*]Open the game folder: in Steam, right-click Melvor Idle 2 > Manage > Browse local files.
-[*]Extract [b]OneStyle-0.4.0.zip[/b] there. The mod ends up in [b]mods\OneStyle[/b].
+[*]Extract [b]OneStyle-0.5.0.zip[/b] there. The mod ends up in [b]mods\OneStyle[/b].
 [*]Start the game from Steam as usual.
 [/list]
 

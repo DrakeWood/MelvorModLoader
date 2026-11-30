@@ -37,10 +37,10 @@ public static partial class RareItems
         switch (tier)
         {
             case EliteTier.Normal:
-                yield return ($"Rare drops: Magic 1%, Rare 1% a kill  ·  item level {iLvl}{task}, tiers up to T{best}", Colors[Rarity.Rare], null);
+                yield return (System.FormattableString.Invariant($"Rare drops: Magic {NormalMagic * 100:0.##}%, Rare {NormalRare * 100:0.##}% a kill  ·  item level {iLvl}{task}, tiers up to T{best}"), Colors[Rarity.Rare], null);
                 break;
             case EliteTier.Champion:
-                yield return ("Rare drops: 1 item (Magic 60%, Rare 40%)", Colors[Rarity.Magic], null);
+                yield return ("Rare drops: 1 item (Magic 60%, Rare 33%, Rare with 4 affixes 7%)", Colors[Rarity.Magic], null);
                 break;
             case EliteTier.Unique:
                 yield return ("Rare drops: 2 items (1 Rare, 1 as a Champion's)", Colors[Rarity.Rare], null);
