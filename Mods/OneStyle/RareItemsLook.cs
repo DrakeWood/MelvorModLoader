@@ -146,7 +146,7 @@ public static partial class RareItems
             if (u.Stats.Count > 0) lines.Add("UNIQUE BONUSES: " + string.Join(", ", u.Stats.Select(x => x.Text)));
             if (BaseItem(u.BaseId) is { } ubase) lines.Add(BaseLine(ubase));
             if (u.Flavour != "") lines.Add($"\"{u.Flavour}\"");
-            lines.Add($"Drops from {u.SourceName} ({Uniques.Chance:0%} each time you kill it).");
+            lines.Add($"Drops from {u.SourceName} ({Uniques.ChanceNow(u):0%} of the times you kill it).");
             lines.Add("Its power works while you play, not while the game works out the time it was closed.");
             return string.Join("\n", lines);
         }

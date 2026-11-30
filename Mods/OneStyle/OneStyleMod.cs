@@ -28,6 +28,11 @@ public class OneStyleMod : IMod
         EliteStore.Dir = ctx.Directory;
         EliteStore.Log = ctx.Log;
         Elites.LoadInfo(ctx.Directory);
+        // the player's own chances (0.6.0): onestyle-settings.json next to the mod, written with the defaults when missing
+        Tuning.Dir = ctx.Directory;
+        Tuning.Log = ctx.Log;
+        try { Tuning.Load(); }
+        catch (System.Exception e) { ctx.Log("One Style: the settings could not be read, the mod's own numbers are used: " + e.Message); }
         RareItems.Log = ctx.Log;
         UniquePowers.Log = ctx.Log;
         RareItems.Dir = ctx.Directory;
@@ -147,6 +152,7 @@ public class OneStyleMod : IMod
         if (_ctx.Tree.Paused) return;   // the game is computing offline progress on its own thread: hands off
         Part("window", () => _window?.Tick(_ctx.Tree.Root.GetProcessDeltaTime()));
         Part("rare drops", RareItems.FrameTick);
+        Part("settings", () => Tuning.Poll(_ctx.Tree.Root.GetProcessDeltaTime()));
         if (++_frame % 20 == 0)
         {
             Game? game = null;
