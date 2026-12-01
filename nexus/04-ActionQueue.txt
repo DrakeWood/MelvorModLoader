@@ -15,12 +15,19 @@ GEREKSINIM (Requirements):
 Melvor Mod Loader (link the loader's mod page)
 
 YUKLENECEK DOSYALAR (MelvorModLoader_src klasorunden):
-MAIN FILE:  dist\ActionQueue-0.19.1.zip   (name: Action Queue, version 0.19.1)  -  0.19.0 dosyasini Archived yap
+MAIN FILE:  dist\ActionQueue-0.20.0.zip   (name: Action Queue, version 0.20.0)  -  0.19.1 dosyasini Archived yap
 
 YUKLENECEK GORUNTULER (MelvorModLoader_src klasorunden):
 Dev\shots\sira-2-pencere.png (main image), sira-5-yan-yana.png, sira-3-plan.png, sira-4-kayitli.png, sira-1-ekran-seridi.png
 
 DEGISIKLIK LISTESI (Changelogs sekmesi):
+0.20.0
+- New: "Remove finished", above "Remove all". It takes out the steps that are over (done, skipped or not taken) and leaves a running or waiting step alone. With "Start over at the end" on, a finished step only waits for the next round, so it stays (asked by Drakorex on Discord, thank you!)
+- New kinds of "only if": a skill below a level, the bank holding fewer than a number, and two items compared. "Make 1,000 Air Runes only if the bank holds fewer Air Runes than Earth Runes" and "make 1,000 Earth Runes only if it holds at least as many Air Runes as Earth Runes" take turns for ever and keep both close (asked by Drakorex on Discord, thank you!)
+- New in the planner: "skip if enough in the bank", with "Own in total". Every step of the plan gets "only if the bank holds fewer than N" of the item, so a round that starts with enough of it skips the whole chain: no ore is mined and no bars are smelted for daggers you already have. It is ticked by itself while "Start over at the end" is on (asked by Drakorex on Discord, thank you!)
+- The planner now counts a step with an "only if" when it would be taken, so a second plan no longer counts on bars the first one uses
+- Share codes with the new kinds start with AQ9: (older versions refuse them)
+
 0.19.1
 - Fixed: starting the queue while your character was already doing the step's action (half way through a potion or a hunt) stopped it and started it again from the beginning, so that action's progress was lost. A step for what your character is already doing now takes it over as it runs. The same goes for Start after a pause, and for a fight or dungeon already under way (reported on Nexus, thank you!)
 
@@ -189,7 +196,10 @@ Not a cheat: it only presses the buttons you would press, at the moment you woul
 [center][b][url=https://discord.gg/q6aexZZSAf]Join Discord for updates, support and feedback[/url]  |  [url=https://falorfrozen-cmd.github.io/MelvorModLoader/]Wiki and guides[/url]  |  [url=https://github.com/falorfrozen-cmd/MelvorModLoader]Source on GitHub[/url]  |  [url=https://www.patreon.com/cw/ModPact]Support on Patreon[/url][/b][/center]
 
 [size=5][b]Start here[/b][/size]
-This is Action Queue [b]0.19.1[/b], tested on game version [b]0.11.7[/b] (the update of 25 November 2026) with Melvor Mod Loader 0.3.0. Open a character and press [b]F6[/b] (or use the [b]Mods[/b] button in the top bar, where the key can be changed). Drag the window by its title bar to put it where you like; a double-click there centres it again. Its right edge and bottom-right corner make it bigger.
+This is Action Queue [b]0.20.0[/b], tested on game version [b]0.11.7[/b] (the update of 25 November 2026) with Melvor Mod Loader 0.3.0. Open a character and press [b]F6[/b] (or use the [b]Mods[/b] button in the top bar, where the key can be changed). Drag the window by its title bar to put it where you like; a double-click there centres it again. Its right edge and bottom-right corner make it bigger.
+
+[size=5][b]New in 0.20: steps that skip together, two items compared, remove finished[/b][/size]
+In the planner, [b]skip if enough in the bank[/b] (with "Own in total") gives every step of the plan "only if the bank holds fewer than N" of the item. With 10 Iron Daggers already in the bank, a looping queue no longer mines ore and smelts bars for them: the whole chain is not taken that round. "Only if" can now also say [b]below a level[/b], [b]fewer than[/b] a number, or compare two items: make Air Runes only if the bank holds fewer Air Runes than Earth Runes, and Earth Runes only if it holds at least as many Air Runes as Earth Runes, and the two take turns for ever. [b]Remove finished[/b] above "Remove all" clears the steps that are over. All three were asked for by Drakorex on Discord. Thank you!
 
 [size=5][b]New in 0.19: only if[/b][/size]
 Tick [b]only if[/b] under a step's goals and the step is only taken when a skill is at least a level, or the bank holds at least a number of an item, as its turn comes. If not, it is not taken this round and the queue goes on. With "start over" it is looked at again every round, so one loop that makes every kind of bar can mine coal only if Mining is high enough for the ore, and starts doing it once you have the level. The row shows the number now and whether it holds.

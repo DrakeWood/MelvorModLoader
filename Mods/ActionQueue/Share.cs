@@ -37,10 +37,14 @@ public static class Share
     public const string Prefix7 = "AQ7:";
     /// <summary>Codes with a step's "only if" (0.19.0): an older version refuses them instead of always taking that step.</summary>
     public const string Prefix8 = "AQ8:";
+    /// <summary>Codes with an "only if" of a kind 0.20.0 added (below a level, fewer than N, two items compared): an older
+    /// version refuses them instead of taking that step always.</summary>
+    public const string Prefix9 = "AQ9:";
 
     static bool UsesNew(Step s) => s.Or != null || s.Until > Until.Spent || s.IsEquip || s.IsSwitch;
     static bool Uses018(Step s) => Techniques.Is(s.Subject) || s.Others.Any(g => Techniques.Is(g.Subject));
     static bool Uses019(Step s) => s.If != null;
+    static bool Uses020(Step s) => s.If != null && s.If.Until > Until.ToolRunsOut;
     static bool Uses015(Step s) => s.Or != null && s.More is { Count: > 0 };
     static bool Uses017(Step s) => s.IsToolbelt || s.Until == Until.ToolRunsOut || s.Others.Any(g => g.Until == Until.ToolRunsOut);
     static bool Uses013(Step s) => s.Until == Until.FoodRunsOut || s.Others.Any(g => g.Until == Until.FoodRunsOut) || s.IsFood;
@@ -89,6 +93,10 @@ public static class Share
         public double A { get; set; }
         public string J { get; set; } = "";
         public string K { get; set; } = "";
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? T { get; set; }        // an "only if" that compares two items: the second item (0.20.0; missing: none)
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? TN { get; set; }       // its shown name
     }
 
     static bool Sensible(int until, double amount) =>
@@ -104,12 +112,12 @@ public static class Share
             S = steps.Select(s => new PackedStep { E = s.Entity, T = s.TargetId, X = s.Extra, N = s.Name, U = (int)s.Until, A = s.Amount, J = s.Subject, K = s.SubjectName, L = s.Lane > 1 ? Math.Min(s.Lane, Queue.MaxLanes) : 0, M = s.Mode,
                 O = s.Or == null ? null : new PackedGoal { U = (int)s.Or.Until, A = s.Or.Amount, J = s.Or.Subject, K = s.Or.SubjectName },
                 P = s.Or == null || s.More is not { Count: > 0 } ? null : s.More.Select(g => new PackedGoal { U = (int)g.Until, A = g.Amount, J = g.Subject, K = g.SubjectName }).ToList(),
-                C = s.If == null ? null : new PackedGoal { U = (int)s.If.Until, A = s.If.Amount, J = s.If.Subject, K = s.If.SubjectName } }).ToList(),
+                C = s.If == null ? null : new PackedGoal { U = (int)s.If.Until, A = s.If.Amount, J = s.If.Subject, K = s.If.SubjectName, T = s.If.Than, TN = s.If.ThanName } }).ToList(),
         };
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(packed);
         using var buffer = new MemoryStream();
         using (var deflate = new DeflateStream(buffer, CompressionLevel.SmallestSize, leaveOpen: true)) deflate.Write(json, 0, json.Length);
-        string head = steps.Any(Uses019) ? Prefix8 : steps.Any(Uses018) || Techniques.Is(stop?.Subject) ? Prefix7 : steps.Any(Uses017) ? Prefix6 : steps.Any(Uses015) ? Prefix5 : stopAtEnd || steps.Any(Uses013) ? Prefix4 : stop != null ? Prefix3 : steps.Any(UsesNew) ? Prefix2 : Prefix;
+        string head = steps.Any(Uses020) ? Prefix9 : steps.Any(Uses019) ? Prefix8 : steps.Any(Uses018) || Techniques.Is(stop?.Subject) ? Prefix7 : steps.Any(Uses017) ? Prefix6 : steps.Any(Uses015) ? Prefix5 : stopAtEnd || steps.Any(Uses013) ? Prefix4 : stop != null ? Prefix3 : steps.Any(UsesNew) ? Prefix2 : Prefix;
         return head + Convert.ToBase64String(buffer.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 
@@ -130,14 +138,14 @@ public static class Share
         code = new string((code ?? "").Where(c => !char.IsWhiteSpace(c)).ToArray());
         if (code.Length == 0) { problem = Lang.T("share.there_no_code_read_paste", "There is no code to read. Paste one into the box first."); return false; }
         if (code.Length > MaxCodeLength) { problem = Lang.T("share.text_too_long_share_code", "That text is too long to be a share code."); return false; }
-        string prefix = new[] { Prefix8, Prefix7, Prefix6, Prefix5, Prefix4, Prefix3, Prefix2 }.FirstOrDefault(p => code.StartsWith(p, StringComparison.Ordinal)) ?? Prefix;
+        string prefix = new[] { Prefix9, Prefix8, Prefix7, Prefix6, Prefix5, Prefix4, Prefix3, Prefix2 }.FirstOrDefault(p => code.StartsWith(p, StringComparison.Ordinal)) ?? Prefix;
         if (!code.StartsWith(prefix, StringComparison.Ordinal))
         {
-            // "AQ9:..." and later: made by a newer Action Queue than this one.
+            // "AQ10:..." and later: made by a newer Action Queue than this one.
             int colon = code.IndexOf(':');
             problem = colon > 2 && colon <= 6 && code.StartsWith("AQ", StringComparison.Ordinal) && code[2..colon].All(char.IsDigit)
                 ? Lang.T("share.code_was_made_by_newer", "That code was made by a newer version of Action Queue. Update the mod to read it.")
-                : Lang.T("share.not_a_share_code", "That is not an Action Queue share code (it must start with AQ1: to AQ8:).");
+                : Lang.T("share.not_a_share_code", "That is not an Action Queue share code (it must start with AQ1: to AQ9:).");
             return false;
         }
 
@@ -172,7 +180,7 @@ public static class Share
                 || s.L < 0 || s.L > Queue.MaxLanes || s.O != null && (!Sensible(s.O.U, s.O.A) || s.O.U == (int)Until.Stops)
                 || s.P != null && (s.O == null || s.P.Count > Step.MostGoals - 2 || s.P.Any(g => g == null || !Sensible(g.U, g.A) || g.U == (int)Until.Stops))
                 || (s.O != null || s.P != null) && s.E is Step.SellEntity or Step.EquipEntity or Step.SwitchEntity
-                || s.C != null && Queue.CleanIf(new Goal { Until = (Until)s.C.U, Amount = s.C.A, Subject = s.C.J ?? "", SubjectName = s.C.K ?? "" }) == null)
+                || s.C != null && IfOf(s.C) == null)
             {
                 problem = Lang.T("share.code_holds_step_makes_no", "That code holds a step that makes no sense, so none of it was taken.");
                 steps.Clear();
@@ -184,7 +192,7 @@ public static class Share
                 Until = (Until)s.U, Amount = s.A, Subject = Clip(s.J), SubjectName = Clip(s.K), Lane = Math.Max(1, s.L), Mode = s.M == null ? null : Clip(s.M),
                 Or = s.O == null ? null : new Goal { Until = (Until)s.O.U, Amount = s.O.A, Subject = Clip(s.O.J), SubjectName = Clip(s.O.K) },
                 More = s.P is { Count: > 0 } ? s.P.Select(g => new Goal { Until = (Until)g.U, Amount = g.A, Subject = Clip(g.J), SubjectName = Clip(g.K) }).ToList() : null,
-                If = s.C == null ? null : Queue.CleanIf(new Goal { Until = (Until)s.C.U, Amount = s.C.A, Subject = Clip(s.C.J), SubjectName = Clip(s.C.K) }),
+                If = s.C == null ? null : IfOf(s.C),
             });
         }
         if (packed.W is { } w)
@@ -203,6 +211,13 @@ public static class Share
         repeat = packed.R;
         return true;
     }
+
+    /// <summary>A packed "only if" as the step gets it: clipped first, then checked, so what is checked is what is kept
+    /// (Gemini, round 2: a code whose condition only falls apart when clipped is refused, not taken without it).</summary>
+    static Goal? IfOf(PackedGoal c) => Queue.CleanIf(new Goal
+    {
+        Until = (Until)c.U, Amount = c.A, Subject = Clip(c.J), SubjectName = Clip(c.K), Than = c.T == null ? null : Clip(c.T), ThanName = c.T == null ? null : Clip(c.TN),
+    });
 
     static string Clip(string? text)
     {

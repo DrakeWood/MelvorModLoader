@@ -1,4 +1,4 @@
-Action Queue 0.19.1  -  a mod for Melvor Idle 2
+Action Queue 0.20.0  -  a mod for Melvor Idle 2
 ==============================================
 
 Chains actions: do one thing until a goal is reached, then start the next. For example:
@@ -67,7 +67,8 @@ columns' widths; a double-click on one puts the normal widths back. All of it is
      Ring is in the bank, or until 780 Salmon are used up, or for 2 hours. Every goal keeps
      counting through pauses, "start over" and closing the game.
   2c. Tick "only if" to take the step only when something holds as its turn comes: a skill
-     is at least a level, or the bank holds at least a number of an item (see ONLY IF).
+     is at least (or below) a level, the bank holds at least (or fewer than) a number of an
+     item, or the bank holds fewer of one item than of another (see ONLY IF).
   3. "Add step". Repeat for the next steps, then "Start the queue".
   A step can also sell, equip, or go on with a saved queue: choose "Sell from the bank",
   "Equip" or "Go to a saved queue" at the end of the skill list (see SELLING, EQUIP and
@@ -87,6 +88,10 @@ To jump, select a step and press "Run from here" (or right-click the step): the 
 from that step. The steps before it are skipped this round (one that runs is stopped), and the
 step and the ones after it start afresh, also when they were done. With lanes only that step's
 lane jumps; the other lanes go on. A queue that is not running is started from that step.
+"Remove finished" (above "Remove all") takes out the steps that are over: done, skipped or
+not taken. A step that runs or waits stays. With "Start over at the end" on, a finished step
+only waits for the next round, so it stays (with lanes, the lanes that run once are cleared).
+Like "Remove", it changes the list on screen; a saved queue keeps its steps until you save it.
 
 
 THE GAME'S OWN BUTTONS
@@ -119,20 +124,28 @@ Press "Plan an item" at the top of the window.
      takes off what your bank already holds, and lists the steps with the time they take.
   3. "Add these steps to the queue" puts them at the end of the queue. They are ordinary
      steps: reorder, remove or mix them with steps you add by hand.
-"every material" (next to the Add button) is for a queue that starts over. Every material
+"every material" (under the item) is for a queue that starts over. Every material
 gets its step, none is skipped because the bank already has some. Each material step tops
 the bank up to what one round needs ("I own this many"), so a round only gathers what the
 round before used and nothing piles up. With "Make" the item itself is "make this many
 more", so every round makes it again. With "Own in total" it stays "until I own this many":
 a round only makes what was used since, and the bank stays at the number you asked for.
 "every material" is ticked by itself while "Start over at the end" is on for the plan's lane.
+"skip if enough in the bank" (under the item, with "Own in total" only) gives every step of
+the plan the same "only if the bank holds fewer than N" of the item, N being your number. A
+round in which the bank already holds N then takes none of the chain: with 10 Iron Daggers in
+the bank, the ore is not mined and the bars are not smelted. Each step is looked at when its
+turn comes (see ONLY IF), and one that has started carries on. A "then sell them" step is not
+skipped. A round in which nothing in the queue is taken ends the queue: it does not wait for the
+bank to run low again (for that, give it something else to do, or use lanes). The box is ticked by itself while "Start over at the end" is on, like "every material".
 Several plans can be added one after another. A later plan knows what the earlier ones will
-make and use up, so two plans never count on the same ore.
+make and use up, so two plans never count on the same ore. A step with an "only if" counts
+when it would be taken by what the bank holds by its turn.
 The planner only uses what you can do now: when a faster recipe needs something you have not
 unlocked (Headless Bolts from Ironsteel Bars), it takes the one you can do (from Iron Bars).
 Yellow lines are items to bring yourself: no skill makes them (monster drops, shop items),
 or every recipe for them is still locked. An item you cannot make at all yet is not planned.
-"then sell them" (next to the Add button) adds a last step that sells what the plan made;
+"then sell them" (under the item) adds a last step that sells what the plan made;
 with "Make", what you had before is kept.
 Times are for normal game speed and are a forecast, not a promise.
 
@@ -299,9 +312,18 @@ ONLY IF
 turn comes and it does not hold, the step is not taken this round and the queue goes on with
 the next one. For example, in one loop that makes every kind of bar: mine coal only if Mining
 is level 85+, so no coal is mined for Dragonite Bars before you can mine the ore.
-  - Two kinds: "a skill is at least level" (every skill, and Agility's techniques) and "the
-    bank holds at least" a number of an item.
-  - Next to it you see the number now and whether it holds ("now 61: not met").
+  - Six kinds: "a skill is at least level" and "a skill is below level" (every skill, and
+    Agility's techniques); "the bank holds at least" and "the bank holds fewer than" a number
+    of an item; and two that compare two items in the bank: "the bank holds fewer [item] than
+    [item]" and "the bank holds at least as many [item] as [item]".
+  - The last two make a pair that takes turns, round after round: make 1,000 Air Runes only
+    if the bank holds fewer Air Runes than Earth Runes, and 1,000 Earth Runes only if it holds
+    at least as many Air Runes as Earth Runes. On a tie the second step is taken, so the loop
+    never stops there. Two steps that both say "fewer ... than" are both not taken on a tie,
+    and a round in which nothing is taken ends the queue. Both steps can run in one round: the
+    Air Runes made by the first can turn the comparison before the second one's turn.
+  - Next to it you see the number now and whether it holds ("now 61: not met"; for two items
+    "now 800 vs 1,000: met").
   - It is looked at once, when the step's turn comes. A step that has started is never
     stopped by it, also when it waits for materials or you pause and start again.
   - A Sell, Equip or "Go to a saved queue" step is looked at once the steps before it are
@@ -311,10 +333,11 @@ is level 85+, so no coal is mined for Dragonite Bars before you can mine the ore
   - With "Start over at the end" it is looked at again every round, so the same loop starts
     doing the step once you have the level. In lanes, a lane that took nothing because of it
     starts again as soon as it holds, while another lane keeps the queue going.
-  - Side by side (Multitask), a step whose condition an earlier step is still working on
-    (that step trains the skill or makes the item) waits for it first.
+  - Side by side (Multitask), a step whose "at least" condition an earlier step is still
+    working on (that step trains the skill or makes the item) waits for it first. The other
+    kinds are simply looked at when the step's turn comes.
   - A round in which nothing at all could be taken still ends the queue, as before.
-  - It is kept in saved queues and share codes (AQ8:...).
+  - It is kept in saved queues and share codes (AQ8:..., or AQ9:... with the kinds 0.20.0 added).
 
 
 MASTERY TASKS
@@ -431,10 +454,11 @@ Press "Saved queues" at the top of the window.
     "Stop the whole queue when", AQ3:...; with food for a skill, "the food runs out" or a stop
     "when a round is over", AQ4:...; with a step of three or four goals, AQ5:...; with a
     toolbelt item or "a toolbelt item runs out", AQ6:...; with an Agility technique as a level
-    goal, AQ7:...; with a step's "only if", AQ8:...). Paste it in a chat. A version older
+    goal, AQ7:...; with a step's "only if", AQ8:...; with "below", "fewer than" or two items
+    compared in it, AQ9:...). Paste it in a chat. A version older
     than 0.10 cannot read an AQ2 code, one older than 0.12 an AQ3 code, one older than 0.13 an
     AQ4 code, one older than 0.15 an AQ5 code, one older than 0.17 an AQ6 code, one older
-    than 0.18 an AQ7 code and one older than 0.19 an AQ8 code: it
+    than 0.18 an AQ7 code, one older than 0.19 an AQ8 code and one older than 0.20 an AQ9 code: it
     refuses it instead of running the queue without those parts. A code made by a newer version
     than yours says so: update the mod to read it.
   - To use somebody's code: paste it into the box and press Import, then Load it.
@@ -536,6 +560,8 @@ THANKS
 "Run from here", food for a skill, "the food runs out", the queue to go on with, the stop when a
 round is over, the bigger window and the column widths came from madmousepad (lmadrabbitl on
 GitHub), who made them for their own game and shared them. Thank you!
+"Remove finished", the "only if" that compares two items and the plan steps that skip together
+(0.20.0) were asked for by Drakorex on Discord. Thank you!
 
 
 UNINSTALL
