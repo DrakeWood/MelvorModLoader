@@ -46,6 +46,11 @@ public static class Mastery
         public IReadOnlySet<string> GoalNames { get; init; } = new HashSet<string>();
         /// <summary>A goal that counts what is kept or used up ("Preserve 50 Dragonite Bars"): it is about a recipe's materials, not what it makes.</summary>
         public bool AboutMaterials { get; init; }
+        /// <summary>
+        /// A goal that counts the items made (0.22.0: "Gain 850 Mithril Arrows", "Brew 15,000 Potency 1 Combat Potions",
+        /// a Create goal set to count the output), not the times the recipe is done: what doubling adds counts too.
+        /// </summary>
+        public bool CountsItems { get; init; }
         internal MasteryGuildTask Data { get; init; } = null!;
         internal ActiveMasteryGuildTask Active { get; init; } = null!;
         /// <summary>The game's counter of a counted task (null for a condition or trigger task); tests set it near the end.</summary>
@@ -87,6 +92,7 @@ public static class Mastery
                             Size = task.Goal?.MaxProgress ?? 0, Mentions = Mentions(task), Data = task, Active = active,
                             GoalNames = GoalNames(task.Goal), AboutMaterials = task.Goal?.GetType().Name is { } kind
                                 && (kind.Contains("Preserve", StringComparison.Ordinal) || kind.Contains("Spend", StringComparison.Ordinal)),
+                            CountsItems = CountsItemsOf(task.Goal),
                         });
                     }
                     catch (Exception e) { Queue.Log($"Mastery task {task.Id} could not be read: {e.Message}"); }
@@ -98,6 +104,17 @@ public static class Mastery
             s_byId = all.GroupBy(t => t.Id).ToDictionary(g => g.Key, g => g.First());
         }
     }
+
+    /// <summary>
+    /// Whether a task's goal counts items made rather than times its recipe is done (see <see cref="Task.CountsItems"/>).
+    /// A Create goal has its own switch for it; Brew goals by category or group count the potions (a brew makes several).
+    /// </summary>
+    static bool CountsItemsOf(object? goal) => goal switch
+    {
+        null => false,
+        GamesByMalcs.Melvor2.Components.ArtisanAction.CreateRecipeGoal create => create.UseOutputQuantity,
+        _ => goal.GetType().Name is "GainItemGoal" or "BrewPotionCategoryGoal" or "BrewPotionGroupGoal",
+    };
 
     /// <summary>The task with this id, or null (not in this game: another version, a mod's task gone).</summary>
     public static Task? Find(string id)

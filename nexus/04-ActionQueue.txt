@@ -21,6 +21,41 @@ YUKLENECEK GORUNTULER (MelvorModLoader_src klasorunden):
 Dev\shots\sira-2-pencere.png (main image), sira-5-yan-yana.png, sira-3-plan.png, sira-4-kayitli.png, sira-1-ekran-seridi.png
 
 DEGISIKLIK LISTESI (Changelogs sekmesi):
+0.22.0
+Queue
+- New: "Run a saved queue, then come back". The saved queue runs, and when it ends the queue goes on with the step after this one. Its goal says how often: once, a number of times, for some minutes, or until the bank holds a number of an item or a skill reaches a level. With "only if", a whole group of steps is skipped together. A called queue can run another one, up to 5 deep. While it runs, a line above the list says which queue it runs for and where that one goes on (asked by Drakorex on Discord, thank you!)
+- New: "Open from the bank". It opens chests, bags and other openable items, for example the Small Survey Findings a bird hunt brings back for their seeds (asked by Drakorex on Discord, thank you!)
+- New: "Equipped and toolbelt items count as in the bank" (a box in the queue window, on by default). Goals and "only if"s on what the bank holds then also count what is worn and in the toolbelts, so a loop that gets Lockpicks only when there are none does not get more while the last ones are still equipped (asked by Drakorex on Discord, thank you!)
+- New Combat, Thieving and Agility steps (by hand or from a plan) get "or until the food runs out" by themselves, so they never go on with nothing to eat. Take the row away to leave it out (asked by Drakorex on Discord, thank you!)
+- "may run short of" and the planner now share one forecast of the bank: the warning also follows level, mastery task, use-up, Open and "Run a saved queue" steps, and the planner counts preservation and what an earlier step leaves in the bank after a sale or an equip
+- "then equip it" also offers "then make it Combat food" for a cooked food
+- The State column shows, for a step that has not started yet, what it would find now: "now 291 / 637", "nothing to do now: ...", or "would not be taken now: only if ..." (asked by Drakorex on Discord, thank you!)
+- A level goal shows about how many more actions the step needs ("Firemaking level 36 / 45, about 640 more"), and the Time column gives level and mastery task steps a time left too. The food goal reads "until no food is left (250 Salmon Sushi left)" (asked by Drakorex on Discord, thank you!)
+- Fixed: "Run from here" past step 1 in a queue that starts over ended the queue when nothing in that first, partial round could be done; it now starts over from step 1 (reported by Drakorex on Discord, thank you!)
+Planner: new kinds of plan
+- "Mastery task": the plan runs until a mastery task of the item's recipe is complete. Most tasks count the times the recipe is done, so materials are planned for every time still to go and doubling is not counted; tasks that count the items made ("Gain 850 Mithril Arrows") are planned for that many items. Only items with an unfinished task are listed. The same list offers unlock checkpoints, such as gaining 750 Astrology Potion P1-A to unlock the next potency (asked by Drakorex on Discord, thank you!)
+- "Skill level": makes the item until its skill reaches a level, with the materials for the XP still to go. It counts from the level the queue's earlier steps reach, so Rune Lanterns to 73 then Dawnsteel Lanterns to 99 plans the second from 73. XP per action is read for crafting, Woodcutting, Mining, Fishing, Thieving, Firemaking, Agility and Hunting, following the game's own code (Fishing gives XP for junk too, a heist only once it ends, a hunt only for a catch). The level box starts at your level + 1 for the skill picked under "made with" (asked by Drakorex on Discord, thank you!)
+- A plan counts the levels the queue's earlier steps will reach: a recipe they unlock (Maple Logs at Firemaking 45, after Teak Logs to 45) can be planned after them (asked by Drakorex on Discord, thank you!)
+- "Skill level" and "Mastery task" also burn logs: "Firemaking level 45 with Teak Logs" or a burn task chops what is missing and burns until it is reached (asked by Drakorex on Discord, thank you!)
+- "Use up": plans using up a number of an item (burn 10,000 Oak Logs) and gets what the bank lacks of it first (asked by Drakorex on Discord, thank you!)
+- "add as a saved queue": the plan is kept as a saved queue that tops the item up (and equips it when it can be equipped), and the queue gets one step that runs it only while the bank holds fewer than the number. Reusable from any queue, a fight loop for instance (asked by Drakorex on Discord, thank you!)
+- "add as batches of N": one batch of the plan is kept as a saved queue, and the queue runs it again and again until the goal is reached, so a long chain never gathers far ahead of its last step and stopping early leaves finished items (asked by Drakorex on Discord, thank you!)
+Planner: options
+- "made with" picks the animal, recipe, chest or fight the item itself comes from; the first entry is the planner's own pick. Click a material's step to get it another way (Raw Beef from Magic Cows instead of hunting Wild Cows); such rows say "(N ways: click to change)" (asked by Drakorex on Discord, thank you!)
+- "doubles don't count", with "Make": the recipe is done that many times and doubles come on top, instead of the step ending early once doubles fill the bank (asked by Drakorex on Discord, thank you!)
+- "recheck materials when each step starts", ticked by default: each material step works out its number again when its turn comes, from what the item still lacks. With 99 of 100 Bird Catchers made by then, the logs are chopped for one catcher. The item's own step keeps the number you asked for (asked by Drakorex on Discord, thank you!)
+- "every material" is now called "full round of materials (for loops)". It works with "recheck materials" (with "Own in total" and with "Make"), so each round's flax step counts the string the bank already holds (asked by Drakorex on Discord, thank you!)
+- "then sell them" for an item with the Sacrificial Anvil (Smithing) or Astral Offerings (Beastcrafting) unlocked offers the item that way instead of selling it afterwards (asked by Drakorex on Discord, thank you!)
+Planner: more sources
+- Hunting: the seeds and other side drops of a hunt, the bait an animal is set to use, the drops of rare species, and the survey finds a hunt brings back. What a step brings back that opens (survey finds, bird nests, geodes, a boss's chest) is opened by the plan when they can hold something it needs
+- What trees and rocks give now and then (Sticks from a Flax Bush, gems), what burning gives (Ash, Charcoal), fishing specials and junk, Thieving drops, Agility lap rewards, monster drops and dungeon rewards (Hobgolbin Chests), and what chests hold. A fight or a chest is planned by itself only for the item itself or for a chest
+- Thieving steps get a time: the interval plus the average stun after a failed try. Plan times are for the average number of tries
+- Times read from the game's code for Hunting (surveys, tracking steps, trap tries and what a failed trap costs), Agility laps (each obstacle tried until it is passed) and Herblore (ten bottles a batch)
+- "Done this many times" on a hunt counts catches, not trap tries; a plan by times plans the tries those catches take
+- The planner knows Agility obstacle rewards (as the game hands them out: the commonest of an obstacle's rewards, lost when an obstacle before it fails) and fishing specials exactly as the game rolls them (rarest first, then maybe a second)
+- Rare drops (a 0.1% chest and the like) are planned with enough tries
+- Share codes with the new steps start with AQ11: (older versions refuse them)
+
 0.21.0
 - Fixed: a recipe in a tab you have not unlocked yet (the Astral jewellery needs an Astrology node) showed as open, and a step for it could make the recipe selected before it, or the locked one itself. Every lock of the skill's own page now counts, in every skill: locked tabs and areas are dimmed in the lists with what they need, a step for one is skipped with that reason, and nothing else is made in its place (reported by Lizlet on Nexus, thank you!)
 - New: several steps at once. Ctrl+click or Shift+click selects more, and you drag them where you want them; on a lane's heading they go into that lane. Remove, Move up, Move down and the lane button work on all of them (asked by boboteatea on Nexus, thank you!)
@@ -255,7 +290,7 @@ A step can now also wait for a Mastery Guild task: fish at Deep Blue until "Catc
 [size=5][b]New in 0.11[/b][/size]
 [list]
 [*][b]Edit a step in place:[/b] select it, press Edit, change it, press "Save step N". It keeps its place.
-[*][b]Plans for a queue that starts over:[/b] "every material" lists every material and plans one round: each round tops the materials up to what it needs and makes the item again, so nothing is skipped and no surplus piles up.
+[*][b]Plans for a queue that starts over:[/b] "full round of materials (for loops)" lists every material and plans one round: each round tops the materials up to what it needs and makes the item again, so nothing is skipped and no surplus piles up.
 [*][b]Start over per lane:[/b] untick a lane under the list and it runs once while the other lanes keep going round.
 [*][b]Multitask 0.7.0's locks:[/b] the queue runs its steps only in the slots you have not locked.
 [*][b]Works with One Style's rare items:[/b] Magic, Rare and Unique gear in Equip, Sell and item goals, shown in their rarity colour with their affixes. A step for one you have since sold is skipped and says so.

@@ -18,6 +18,7 @@ using GamesByMalcs.Melvor2.Entities.Hunting;
 using GamesByMalcs.Melvor2.EventBus;
 using GamesByMalcs.Melvor2.Saves;
 using GamesByMalcs.Melvor2.Components.ItemSales;
+using GamesByMalcs.Melvor2.Components.ItemOpening;
 using GamesByMalcs.Melvor2.Components.CombatFood;
 using GamesByMalcs.Melvor2.Components.Toolbelt;
 using GamesByMalcs.Melvor2.Components.ToolbeltEquipping;
@@ -125,6 +126,15 @@ public sealed class Step : IGoal
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Goal? If { get; set; }
 
+    /// <summary>
+    /// The plan this material step was added by, with "materials follow what is missing" (0.22.0, asked by Drakorex on
+    /// Discord): the step works out its number again when its turn comes, from what the plan's item still lacks then.
+    /// With 99 Bird Catchers and 1 Oak Log in the bank, a plan for 100 catchers chops the logs for one catcher, not 99
+    /// more. The plan's own item never has one: its number is the one asked for. Null: its number as it stands.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PlanRef? Plan { get; set; }
+
     /// <summary>The most goals a step has (its own and three "or").</summary>
     public const int MostGoals = 4;
 
@@ -164,6 +174,22 @@ public sealed class Step : IGoal
     public const string SwitchEntity = "ActionQueue:Switch";
     [JsonIgnore] public bool IsSwitch => Entity == SwitchEntity;
     /// <summary>
+    /// A "run a saved queue, then come back" step (0.22.0, asked by Drakorex on Discord: groups of steps, loops of a
+    /// few steps, queues used inside other queues): TargetId is the saved queue's name. Once every step before it is
+    /// over, that queue runs; when it ends, the queue comes back to the step after this one. Its goals say how often:
+    /// "stops by itself" runs it once, "5 times", "until 200 Oak Logs in the bank", "for 30 minutes"... run it again
+    /// until one is reached (looked at each time it ends). Its "only if" decides for the whole called queue at once.
+    /// </summary>
+    public const string CallEntity = "ActionQueue:Call";
+    [JsonIgnore] public bool IsCall => Entity == CallEntity;
+    /// <summary>
+    /// An "open" step (0.22.0, asked by Drakorex on Discord): TargetId is a chest, bag or other item the bank can open
+    /// (Small Survey Findings), Amount how many to keep in the bank (0: open all). Opens them through the game's own
+    /// code, as the bank's Open button does, so a loop that hunts birds also gets the seeds in their survey findings.
+    /// </summary>
+    public const string OpenEntity = "ActionQueue:Open";
+    [JsonIgnore] public bool IsOpen => Entity == OpenEntity;
+    /// <summary>
     /// An Equip step that chooses the food one skill eats (0.13.0, by madmousepad): TargetId is the food, Subject
     /// <see cref="FoodSubject"/>, Extra the skill whose food slot it goes in (Combat, Thieving, Agility...), SubjectName that skill's name.
     /// </summary>
@@ -183,7 +209,7 @@ public sealed class Step : IGoal
     public const string BaitSubject = "bait";
     [JsonIgnore] public bool IsBait => IsEquip && Subject == BaitSubject && !TargetId.StartsWith(LoadoutPrefix, StringComparison.Ordinal);
     /// <summary>A step that is not an action: it takes no place, is over at once, and waits for the steps before it.</summary>
-    [JsonIgnore] public bool IsInstant => IsSell || IsEquip || IsSwitch;
+    [JsonIgnore] public bool IsInstant => IsSell || IsOpen || IsEquip || IsSwitch || IsCall;
 
     /// <summary>What happened to this step in the current run, in words (not saved).</summary>
     public string State = "";
@@ -215,11 +241,20 @@ public sealed class Step : IGoal
     int IGoal.OwnedAtStart { get => OwnedAtStart; set => OwnedAtStart = value; }
 
     /// <summary>The step's goals in words, and its "only if" after them (0.19.0).</summary>
-    [JsonIgnore] public string Goal => If == null ? GoalAlone
-        : Lang.F("goal.only_if", "{goal}, only if {condition}", ("goal", GoalAlone), ("condition", Queue.IfText(If)));
+    [JsonIgnore] public string Goal => If == null ? GoalWithPlan
+        : Lang.F("goal.only_if", "{goal}, only if {condition}", ("goal", GoalWithPlan), ("condition", Queue.IfText(If)));
 
-    [JsonIgnore] string GoalAlone => IsSell ? (Amount <= 0 ? Lang.T("goal.sell_all", "sell all of them") : Lang.F("goal.sell_all_but", "sell all but {amount:N0}", ("amount", Amount)))
+    /// <summary>The goals, marked when the number follows what the plan's item still lacks (0.22.0): it may change when its turn comes.</summary>
+    /// <summary>(0.22.0, Drakorex: the steps of one plan should show they belong together) the plan is named in the note.</summary>
+    [JsonIgnore] string GoalWithPlan => Plan == null ? GoalAlone
+        : Queue.PlanEnd(this) is int number
+            ? Lang.F("goal.follows_plan_step", "{goal} (rechecked for step {number}: {plan})", ("goal", GoalAlone), ("number", number), ("plan", Plan.Text))
+            : Lang.F("goal.follows_plan_for", "{goal} (rechecked for {plan})", ("goal", GoalAlone), ("plan", Plan.Text));
+
+    [JsonIgnore] internal string GoalAlone => IsSell ? (Amount <= 0 ? Lang.T("goal.sell_all", "sell all of them") : Lang.F("goal.sell_all_but", "sell all but {amount:N0}", ("amount", Amount)))
+        : IsOpen ? (Amount <= 0 ? Lang.T("goal.open_all", "open all of them") : Lang.F("goal.open_all_but", "open all but {amount:N0}", ("amount", Amount)))
         : IsSwitch ? GoOnText()
+        : IsCall ? CallText()
         : IsFood ? Lang.F("goal.as_food_for", "as the food for {skill}", ("skill", SubjectName != "" ? SubjectName : Extra))
         : IsBait ? Lang.F("goal.as_bait_for", "as {skill} bait", ("skill", SubjectName != "" ? SubjectName : Extra))
         : IsToolbelt ? (Subject == ToolbeltOne ? Lang.F("goal.toolbelt_one", "put it in the {skill} toolbelt", ("skill", SubjectName != "" ? SubjectName : Extra))
@@ -228,6 +263,11 @@ public sealed class Step : IGoal
         : IsEquip ?(TargetId.StartsWith(LoadoutPrefix, StringComparison.Ordinal) ? Lang.T("goal.switch_loadout", "switch to this loadout") : Subject != "stack" ? Lang.T("goal.put_it_on", "put it on")
                      : Amount <= 0 ? Lang.T("goal.put_all_on", "put all of them on") : Lang.F("goal.put_on_keep", "put them on, keep {amount:N0} in the bank", ("amount", Amount)))
         : Others.Aggregate(GoalText(Until, Amount, SubjectName, Subject), (text, g) => Lang.F("goal.or", "{goal}, or {second}", ("goal", text), ("second", g.Text)));
+
+    /// <summary>A "run a saved queue, then come back" step: how often it runs.</summary>
+    string CallText() => Until == Until.Stops && Or == null ? Lang.T("goal.call_once", "run it once, then come back")
+        : Lang.F("goal.call", "run it {goal}, then come back", ("goal",
+            Others.Aggregate(GoalText(Until, Amount, SubjectName, Subject), (text, g) => Lang.F("goal.or", "{goal}, or {second}", ("goal", text), ("second", g.Text)))));
 
     /// <summary>A "go to a saved queue" step: and when that queue stops (its own stop, saved with it).</summary>
     string GoOnText()
@@ -265,6 +305,50 @@ public sealed class Step : IGoal
         "minor" => Lang.T("goal.node_kind.minor", "minor"),
         _ => subjectName,
     };
+}
+
+/// <summary>What a material step needs to work its number out again: the plan's item, the total it is made to, and how it is got.</summary>
+public sealed class PlanRef
+{
+    /// <summary>The item the plan is for (its id).</summary>
+    public string Item { get; set; } = "";
+    /// <summary>How many of it the bank should hold in the end ("Own in total"; for "Make", what it held then plus the number).</summary>
+    public double Own { get; set; }
+    /// <summary>"Made with" (a <see cref="Maker.Key"/>), or null for the best way.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Via { get; set; }
+    /// <summary>A plan for a mastery task (its id) instead of a number of the item.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Task { get; set; }
+    /// <summary>The ways picked for materials (item id to a <see cref="Maker.Key"/>), or null.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? Ways { get; set; }
+    /// <summary>A plan to a skill level (the level) instead of a number of the item.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Level { get; set; }
+    /// <summary>With <see cref="Level"/>: the skill (its name, as a level goal names it), so the plan's own step is told apart.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Skill { get; set; }
+    /// <summary>True: <see cref="Own"/> is "make this many more" from the bank of the moment (a saved queue made with "Make").</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? More { get; set; }
+
+    /// <summary>The plan in a few words, for the step's note: "Thornback Camo Body to level 30", "50 more Salmon Sushi".</summary>
+    [JsonIgnore] public string Text
+    {
+        get
+        {
+            string item = Queue.CurrentGame is { } game && Queue.ItemOf(game, Item) is { } found ? found.DisplayName.GetPluralText(2) : Item;
+            if (Level is int level) return Lang.F("plan.text_level", "{item} to level {level}", ("item", item), ("level", level));
+            if (Task != null) return Lang.F("plan.text_task", "{item}, mastery task", ("item", item));
+            if (More == true) return Lang.F("plan.text_more", "{count:N0} more {item}", ("count", Own), ("item", item));
+            return Lang.F("plan.text_own", "{count:N0} {item}", ("count", Own), ("item", item));
+        }
+    }
+
+    public PlanRef Copy() => new() { Item = Item, Own = Own, Via = Via, Task = Task, Level = Level, Skill = Skill, More = More, Ways = Ways == null ? null : new Dictionary<string, string>(Ways) };
+    public bool SameAs(PlanRef? o) => o != null && o.Item == Item && o.Own == Own && o.Via == Via && o.Task == Task && o.Level == Level && o.Skill == Skill && o.More == More
+        && (Ways?.Count ?? 0) == (o.Ways?.Count ?? 0) && (Ways ?? new()).All(w => o.Ways != null && o.Ways.TryGetValue(w.Key, out string? v) && v == w.Value);
 }
 
 /// <summary>A queue kept under a name, to switch back to later.</summary>
@@ -319,8 +403,80 @@ public static partial class Queue
         public bool IdleAlways { get; set; }
         /// <summary>The game's own Create button (on the recipe pages) adds the recipe to the queue.</summary>
         public bool GameCreate { get; set; }
+        /// <summary>"In the bank" also counts what is equipped and in the toolbelts (0.22.0).</summary>
+        public bool CountWorn { get; set; } = true;
         /// <summary>Where the queue stood when the game last saved (null: nothing to carry on).</summary>
         public Snapshot? Run { get; set; }
+        /// <summary>0.22.0+: the queues a "run a saved queue, then come back" step came from, the last one first to go back to.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<Call>? Calls { get; set; }
+    }
+
+    /// <summary>
+    /// The queue that ran a saved queue and waits for it to come back (0.22.0): its steps as they stood (each one's
+    /// state in <see cref="Runs"/>, as a step's state is not written with it), its settings, and the calling step.
+    /// </summary>
+    sealed class Call
+    {
+        public string Name { get; set; } = "";
+        public List<Step> Steps { get; set; } = new();
+        public List<RunState> Runs { get; set; } = new();
+        public bool Repeat { get; set; }
+        public List<int> OnceLanes { get; set; } = new();
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Goal? StopWhen { get; set; }
+        public bool StopAtEnd { get; set; }
+        /// <summary>The calling step's place in <see cref="Steps"/>.</summary>
+        public int At { get; set; }
+        /// <summary>How often the called queue has run through, and for how long in all.</summary>
+        public int Rounds { get; set; }
+        public double Seconds { get; set; }
+        /// <summary>The calling queue's round: whether something in it ran (and did real work) before the call.</summary>
+        public bool Ran { get; set; }
+        public bool Worked { get; set; }
+        /// <summary>Whether something ran in the called queue (any time round).</summary>
+        public bool CalledRan { get; set; }
+    }
+
+    static List<Call> s_calls = new();
+    /// <summary>How deep queues may run each other (a queue that runs one that runs one...).</summary>
+    const int MaxCalls = 5;
+    /// <summary>The queue the one running now goes back to when it ends ("" when it was not run by another queue).</summary>
+    public static string CalledBy => s_calls.LastOrDefault() is not { } call ? "" : call.Name != "" ? Shown(call.Name) : Lang.T("queue.queue_before", "the queue before");
+
+    /// <summary>
+    /// The number of the step that finishes a material step's plan (0.22.0, asked by Drakorex on Discord): the plan's
+    /// own step, found by its goal (the level, the mastery task, or its item), the nearest after this step first, else
+    /// before it. Worked out each time, so it follows the steps when they are moved. Null when it is not in the queue.
+    /// </summary>
+    internal static int? PlanEnd(Step step)
+    {
+        if (step.Plan is not { } plan) return null;
+        List<Step> steps = Steps;
+        int at = steps.IndexOf(step);
+        bool Ends(Step s) => s != step && s.Plan == null && !s.IsInstant && Goals(s).Any(g =>
+            plan.Level is int level ? g.Until == Until.Level && (int)g.Amount == level && (plan.Skill == null || g.Subject == plan.Skill)
+            : plan.Task != null ? g.Until == Until.Mastery && g.Subject == plan.Task
+            : g.Until is Until.Item or Until.Made or Until.Spent && g.Subject == plan.Item);
+        for (int i = Math.Max(0, at + 1); i < steps.Count; i++) if (Ends(steps[i])) return i + 1;
+        for (int i = Math.Min(at, steps.Count) - 1; i >= 0; i--) if (Ends(steps[i])) return i + 1;
+        return null;
+    }
+
+    /// <summary>
+    /// One line for the window while a called queue runs (0.22.0, asked by Drakorex on Discord): which queue it runs
+    /// for, how far it is, and where the calling queue goes on afterwards. "" when no queue was called.
+    /// </summary>
+    public static string CallBanner
+    {
+        get
+        {
+            if (s_calls.LastOrDefault() is not { } call || call.At < 0 || call.At >= call.Steps.Count) return "";
+            string parent = call.Name != "" ? Shown(call.Name) : Lang.T("queue.queue_before", "the queue before");
+            string text = Lang.F("queue.call_banner", "Running '{queue}' for '{parent}' (round {round}; {goal}). When it ends, '{parent}' goes on after its step {step}.",
+                ("queue", Name != "" ? Shown(Name) : "?"), ("parent", parent), ("round", call.Rounds + 1), ("goal", call.Steps[call.At].GoalAlone), ("step", call.At + 1));
+            return s_calls.Count > 1 ? text + " " + Lang.F("queue.call_banner_deep", "({count} queues deep)", ("count", s_calls.Count)) : text;
+        }
     }
 
     /// <summary>
@@ -390,7 +546,7 @@ public static partial class Queue
         if (Lang.IsEnglish) return name;
         // a fight step's name starts with the skill ("Combat: Dungeon: Chicken Coop")
         int colon = name.IndexOf(": ", StringComparison.Ordinal);
-        if (colon > 0 && Shown1(name[(colon + 2)..]) is { } rest && !name.StartsWith("Sell: ", StringComparison.Ordinal)
+        if (colon > 0 && Shown1(name[(colon + 2)..]) is { } rest && !name.StartsWith("Sell: ", StringComparison.Ordinal) && !name.StartsWith("Open: ", StringComparison.Ordinal)
             && !name.StartsWith("Equip: ", StringComparison.Ordinal) && !name.StartsWith("Loadout: ", StringComparison.Ordinal))
             return name[..(colon + 2)] + rest;
         return Shown1(name) ?? name;
@@ -400,9 +556,11 @@ public static partial class Queue
     {
         string? After(string english) => name.StartsWith(english, StringComparison.Ordinal) ? name[english.Length..] : null;
         if (After("Sell: ") is { } sell) return Lang.F("step.name.sell", "Sell: {item}", ("item", sell));
+        if (After("Open: ") is { } open) return Lang.F("step.name.open", "Open: {item}", ("item", open));
         if (After("Equip: ") is { } equip) return Lang.F("step.name.equip", "Equip: {item}", ("item", equip));
         if (After("Loadout: ") is { } loadout) return Lang.F("step.name.loadout", "Loadout: {loadout}", ("loadout", loadout));
         if (After("Go to saved queue: ") is { } go) return Lang.F("step.name.go_to", "Go to saved queue: {queue}", ("queue", go));
+        if (After("Run saved queue: ") is { } run) return Lang.F("step.name.call", "Run saved queue: {queue}", ("queue", run));
         if (After("Dungeon: ") is { } dungeon) return Lang.F("step.name.dungeon", "Dungeon: {dungeon}", ("dungeon", dungeon));
         var slayer = System.Text.RegularExpressions.Regex.Match(name, @"^Slayer tasks of (.+)  \(follows the task\)$");
         if (slayer.Success) return Lang.F("step.name.slayer", "Slayer tasks of {master}  (follows the task)", ("master", slayer.Groups[1].Value));
@@ -439,6 +597,11 @@ public static partial class Queue
     static string NoItem(string id) => Rares.IsDropId(id) ? Lang.T("queue.skipped_rare_item_no_longer", "skipped: this rare item is no longer owned") : Lang.T("queue.skipped_item_not_game", "skipped: this item is not in the game");
 
     static bool s_ranThisRound;
+    /// <summary>
+    /// This round began part way ("Run from here" past step 1, 0.22.0): the steps before were never tried, so a round
+    /// in which nothing could be done does not end a queue that starts over; the next round starts from step 1.
+    /// </summary>
+    static bool s_roundCut;
     /// <summary>
     /// Real work this round: an action step started, or a sale sold something. An equip, a loadout or a food choice can be
     /// undone and done again for ever, so it does not count as "something was done" for saved queues that go round.
@@ -637,7 +800,7 @@ public static partial class Queue
         if (!s_stopPending && (StopAtEnd || !StopReached(game))) return false;
         s_switchTo = null;   // a "go to a saved queue" step that just came up does not replace a queue that has stopped
         StopForGood(game);
-        Publish();   // (it may have gone on with another saved queue: Multitask hears of its steps at once)
+        Publish();   // (it may have gone on with another saved queue, or gone back to the one that ran it)
         RaiseChanged();
         return true;
     }
@@ -670,7 +833,7 @@ public static partial class Queue
         string stop = StopWhen is { } g ? StopText(g) : Lang.T("queue.stop_was_reached", "its stop was reached");
         string why = StopAtEnd ? Lang.F("queue.stopped_at_round_end", "The queue stopped at the end of the round: {stop} (the queue's stop).", ("stop", stop))
             : Lang.F("queue.stopped_by_its_stop", "The queue stopped: {stop} (the queue's stop).", ("stop", stop));
-        EndRun(game, why);
+        EndRun(game, why, stopped: true);
     }
 
     /// <summary>
@@ -678,8 +841,11 @@ public static partial class Queue
     /// the queue ends, go on with" (and it is not this very queue), the queue goes on with that one from its first step;
     /// otherwise it finishes and the idle action takes over (as the player's own from then on).
     /// </summary>
-    static void EndRun(Game game, string why, string? whyGoingOn = null)
+    /// <param name="stopped">Its own stop was reached: a called queue then comes back without running again.</param>
+    static void EndRun(Game game, string why, string? whyGoingOn = null, bool stopped = false)
     {
+        // A queue run by a "run a saved queue, then come back" step (0.22.0) does not end: it runs again or goes back.
+        if (s_calls.Count > 0) { CallOver(game, why, stopped); return; }
         string then = Then;
         string missing = "";
         if (then != "" && !string.Equals(then, Name, StringComparison.OrdinalIgnoreCase))
@@ -851,6 +1017,7 @@ public static partial class Queue
                 if (saved == null) continue;   // (a broken entry of one character must not cost the others theirs)
                 foreach (Step s in saved.Steps ?? new()) s?.Normalize();
                 foreach (Preset preset in (saved.Presets ?? new()).Values) foreach (Step s in preset?.Steps ?? new()) s?.Normalize();
+                foreach (Call call in saved.Calls ?? new()) foreach (Step s in call?.Steps ?? new()) s?.Normalize();
             }
             return all;
         }
@@ -874,6 +1041,10 @@ public static partial class Queue
         s_emptyVisited.Clear();   // (another character: what the last one went round through does not count)
         s_switchTo = null;
         s_switchFrom = null;
+        // The queues that wait for a called one to come back (0.22.0): only those whose calling step is still there.
+        s_calls = (saved?.Calls ?? new()).Where(c => c?.Steps != null && c.At >= 0 && c.At < c.Steps.Count && c.Steps[c.At].IsCall).ToList();
+        foreach (Call c in s_calls)
+            for (int i = 0; i < c.Steps.Count && i < (c.Runs?.Count ?? 0); i++) c.Steps[i].Run = c.Runs![i];
         s_presets = new Dictionary<string, Preset>(saved?.Presets ?? new(), StringComparer.OrdinalIgnoreCase);
         foreach (Preset? preset in s_presets.Values) if (preset != null) preset.StopWhen = CleanStop(preset.StopWhen);
         Name = saved?.Name is { } savedName && s_presets.ContainsKey(savedName) ? savedName : "";
@@ -881,6 +1052,7 @@ public static partial class Queue
         Idle = saved?.Idle is { Entity: not "", TargetId: not "" } idle ? idle : null;
         IdleAlways = saved?.IdleAlways ?? false;
         GameCreate = saved?.GameCreate ?? false;
+        CountWorn = saved?.CountWorn ?? true;
         IdleSays("");
         s_idleOwned = s_idleBlocked = s_idleRanOut = false;
         s_idleNotBefore = s_clock + SettleAfterLoad;
@@ -929,7 +1101,7 @@ public static partial class Queue
         catch { return ""; }
     }
 
-    static string Signature(bool lanes = true) => string.Join("\n", Steps.Select(s => $"{s.Entity}|{s.TargetId}|{s.Extra}|{s.Until}|{s.Amount}|{s.Subject}"
+    static string Signature(bool lanes = true) => string.Join("\n", Steps.Select(s => $"{s.Entity}|{s.TargetId}|{s.Extra}|{s.Until}|{(s.Plan != null ? "plan " + s.Plan.Item + " " + s.Plan.Own + " " + s.Plan.Task : s.Amount)}|{s.Subject}"
         + (s.Or == null ? "" : $"|or {s.Or.Until}|{s.Or.Amount}|{s.Or.Subject}")
         + (s.More == null ? "" : string.Concat(s.More.Select(g => $"|or {g.Until}|{g.Amount}|{g.Subject}")))
         + (s.If == null ? "" : $"|if {s.If.Until}|{s.If.Amount}|{s.If.Subject}" + (s.If.Than != null ? $"|{s.If.Than}" : "")) + (lanes ? $"|{LaneOf(s)}" : "")));
@@ -1048,8 +1220,10 @@ public static partial class Queue
             // Only this character's entry is replaced in what is on disk right now.
             Dictionary<string, Saved> all = Read();
             Snapshot? run = withRun ? TakeSnapshot() : all.TryGetValue(s_character, out Saved? old) ? old.Run : null;
+            foreach (Call c in s_calls) c.Runs = c.Steps.Select(s => s.Run).ToList();
             all[s_character] = new Saved { Steps = Steps, Repeat = Repeat, OnceLanes = s_onceLanes.OrderBy(l => l).ToList(), StopWhen = StopWhen, StopAtEnd = StopAtEnd,
-                Then = Then == "" ? null : Then, Name = Name, Presets = new Dictionary<string, Preset>(s_presets), SideBySide = SideBySide, Idle = Idle, IdleAlways = IdleAlways, GameCreate = GameCreate, Run = run };
+                Then = Then == "" ? null : Then, Name = Name, Presets = new Dictionary<string, Preset>(s_presets), SideBySide = SideBySide, Idle = Idle, IdleAlways = IdleAlways, GameCreate = GameCreate, CountWorn = CountWorn, Run = run,
+                Calls = s_calls.Count == 0 ? null : s_calls };
             File.WriteAllText(FilePath, JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception e) { Log("The queue could not be saved: " + e.Message); }
@@ -1234,6 +1408,7 @@ public static partial class Queue
         StopAtEnd = false;
         s_stopPending = false;
         Name = "";
+        s_calls.Clear();
         Finish(Running ? Lang.T("queue.queue_was_emptied_so_what", "The queue was emptied, so what it had started was stopped.") : "");
         Save();
         RaiseChanged();
@@ -1276,6 +1451,43 @@ public static partial class Queue
         Publish();
         RaiseChanged();
     }
+
+    /// <summary>
+    /// "Count what is equipped and in the toolbelts as in the bank" (0.22.0, asked by Drakorex on Discord): goals and
+    /// "only if"s on how many of an item the bank holds also count the ones the character wears and the toolbelts
+    /// hold. A loop "get 5 Lockpicks only if the bank holds none, equip them, open a chest" then does not get more
+    /// while the last ones are still on.
+    /// </summary>
+    public static bool CountWorn { get; private set; } = true;
+
+    public static void SetCountWorn(bool on)
+    {
+        if (CountWorn == on) return;
+        CountWorn = on;
+        Trace(on ? "the bank also counts what is equipped and in the toolbelts" : "the bank counts only the bank");
+        Save();
+        RaiseChanged();
+    }
+
+    /// <summary>How many of an item the character wears and the toolbelts hold.</summary>
+    static int Worn(Game game, Item item)
+    {
+        int n = 0;
+        try { foreach (ToolbeltEquippingComponent t in Toolbelts(game)) n += Math.Max(0, t.Toolbelt.GetEquippedQuantity(item)); } catch (Exception) { }
+        try
+        {
+            if (game.Entities.TryGetObjectById(CombatId, out GameEntity? e) && e is CombatEntity combat)
+                n += Math.Max(0, combat.Equipment.GetEquippedQuantity(item));
+        }
+        catch (Exception) { }
+        return n;
+    }
+
+    /// <summary>What "the bank holds" reads: the bank, and with <see cref="CountWorn"/> what is worn and in the toolbelts too.</summary>
+    static int Holds(Game game, Item item) => (Bank(game)?.Inventory.GetQuantity(item) ?? 0) + (CountWorn ? Worn(game, item) : 0);
+
+    /// <summary>What "the bank holds" reads, for the planner: the same count the goals use.</summary>
+    internal static long InTheBank(Game game, Item item) => Holds(game, item);
 
     public static void SetGameCreate(bool on)
     {
@@ -1455,11 +1667,12 @@ public static partial class Queue
     {
         Entity = s.Entity, TargetId = s.TargetId, Extra = s.Extra, Name = s.Name,
         Until = s.Until, Amount = s.Amount, Subject = s.Subject, SubjectName = s.SubjectName, Lane = s.Lane, Mode = s.Mode, Or = s.Or?.Copy(),
-        More = s.More is { Count: > 0 } ? s.More.Select(g => g.Copy()).ToList() : null, If = s.If?.Copy(),
+        More = s.More is { Count: > 0 } ? s.More.Select(g => g.Copy()).ToList() : null, If = s.If?.Copy(), Plan = s.Plan?.Copy(),
     };
 
+    /// <summary>(A plan step's number changes as it works itself out again: its plan is what is compared.)</summary>
     static bool Same(Step a, Step b) => a.Entity == b.Entity && a.TargetId == b.TargetId && a.Extra == b.Extra
-        && a.Until == b.Until && a.Amount == b.Amount && a.Subject == b.Subject && LaneOf(a) == LaneOf(b) && a.Mode == b.Mode
+        && a.Until == b.Until && (a.Plan != null ? a.Plan.SameAs(b.Plan) : b.Plan == null && a.Amount == b.Amount) && a.Subject == b.Subject && LaneOf(a) == LaneOf(b) && a.Mode == b.Mode
         && (a.Or == null ? b.Or == null : a.Or.SameAs(b.Or)) && (a.If == null ? b.If == null : a.If.SameAs(b.If))
         && (a.More?.Count ?? 0) == (b.More?.Count ?? 0) && Enumerable.Range(0, a.More?.Count ?? 0).All(i => a.More![i].SameAs(b.More![i]));
 
@@ -1489,6 +1702,17 @@ public static partial class Queue
         return true;
     }
 
+    /// <summary>Keeps steps under a name as a saved queue without touching the current one (0.22.0: a plan's batch).</summary>
+    public static bool SavePlanQueue(string name, List<Step> steps)
+    {
+        if (name == "" || name != Share.CleanName(name) || string.Equals(name, AutoName, StringComparison.OrdinalIgnoreCase) || string.Equals(name, Name, StringComparison.OrdinalIgnoreCase)) return false;
+        s_presets[name] = new Preset { Steps = steps.Select(Copy).ToList() };
+        s_emptyVisited.Clear();
+        Save();
+        RaiseChanged();
+        return true;
+    }
+
     /// <summary>
     /// Puts a saved queue in place of the current one. A running queue keeps running, from the first step of the
     /// new one. Steps that were never saved (or were changed since) are kept under <see cref="AutoName"/>.
@@ -1496,12 +1720,14 @@ public static partial class Queue
     public static bool LoadPreset(string name, out string message) => LoadPresetCore(name, out message, byQueue: false);
 
     /// <param name="byQueue">The queue itself goes on with this saved queue ("go to a saved queue", "go on with"), not the player.</param>
-    static bool LoadPresetCore(string name, out string message, bool byQueue)
+    /// <param name="called">Run by a "run a saved queue, then come back" step (0.22.0): the queue it leaves is kept to come back to, not as "Unsaved queue (auto)".</param>
+    static bool LoadPresetCore(string name, out string message, bool byQueue, bool called = false)
     {
         if (!s_presets.TryGetValue(name, out Preset? preset)) { message = Lang.T("queue.saved_queue_no_longer_exists", "That saved queue no longer exists."); return false; }
         bool wasRunning = Running;
         bool kept = false;
-        if (Steps.Count > 0 && (Name == "" || Modified) && !string.Equals(name, AutoName, StringComparison.OrdinalIgnoreCase))
+        if (!byQueue) s_calls.Clear();   // loaded by the player: no queue waits for this one to come back
+        if (!called && Steps.Count > 0 && (Name == "" || Modified) && !string.Equals(name, AutoName, StringComparison.OrdinalIgnoreCase))
         {
             s_presets[AutoName] = Current();
             kept = true;
@@ -1569,8 +1795,8 @@ public static partial class Queue
                 if (Goals(step).Any(g => g.Until == Until.Mastery && Mastery.Find(g.Subject) == null)) continue;   // a mastery task it does not have
                 if (Goals(step).Any(g => g.Until == Until.Level && Techniques.Is(g.Subject) && Techniques.Find(s_game, g.Subject) == null)) continue;   // a technique it does not have
                 if (step.If is { } condition && IfMissing(s_game, condition)) continue;   // an "only if" for something it does not have (0.19.0)
-                if (step.IsSell) { if (ItemOf(s_game, step.TargetId) != null) known++; continue; }
-                if (step.IsSwitch) { known++; continue; }   // (a name: checked when its turn comes)
+                if (step.IsSell || step.IsOpen) { if (ItemOf(s_game, step.TargetId) != null) known++; continue; }
+                if (step.IsSwitch || step.IsCall) { known++; continue; }   // (a name: checked when its turn comes)
                 // food for a skill: the food, and a skill of this game that eats; "until the food runs out": a skill that eats
                 if (step.IsFood)
                 {
@@ -1708,6 +1934,9 @@ public static partial class Queue
     static void Finish(string why)
     {
         if (Running) Trace($"ended: {why}");
+        // (stopped for good: nothing goes back to a queue that waited for a called one; written at once, so a reload
+        // does not bring the old stack back)
+        if (s_calls.Count > 0) { s_calls.Clear(); Save(); }
         StopIdle();   // emptied or cut short: the idle action the queue started goes with it (a real finish lets go of it first)
         IdleSays("");
         Running = false;
@@ -1783,6 +2012,7 @@ public static partial class Queue
         if (s_changedLater && Targets.OnMainThread) RaiseChanged();
         if (s_saveLater && Targets.OnMainThread) Save();
         s_clock += seconds;
+        if (Running) foreach (Call c in s_calls) c.Seconds += seconds;   // (how long the calling steps have been at it)
         if (!Running)
         {
             if (game.Flags.IsOffline) return;
@@ -1821,7 +2051,7 @@ public static partial class Queue
         // does not wait for a long one); a lane that did nothing in its round stays finished. Done before the
         // scheduling, so a lane that makes what another lane uses is never seen "finished" for a moment.
         // (Not while a "go to a saved queue" step waits for the other lanes to get through: it would wait for ever.)
-        if (Running && Repeat && LaneMode && !Steps.Any(s => s.IsSwitch && s.Run != RunState.Done && Head(LaneOf(s)) == s))
+        if (Running && Repeat && LaneMode && !Steps.Any(s => (s.IsSwitch || s.IsCall) && s.Run != RunState.Done && Head(LaneOf(s)) == s))
             foreach (int lane in Steps.Select(LaneOf).Distinct().ToList())
             {
                 var mine = Steps.Where(s => LaneOf(s) == lane).ToList();
@@ -1890,7 +2120,7 @@ public static partial class Queue
                 RaiseChanged();
                 return;
             }
-            SwitchNow(to);
+            if (s_switchFrom is { IsCall: true } call) CallNow(call); else SwitchNow(to);
             Publish();
             RaiseChanged();
             return;
@@ -1900,8 +2130,10 @@ public static partial class Queue
         if (Running && Steps.All(s => s.Run == RunState.Done))
         {
             // The queue's stop, looked at when a round is over: the round is over now.
+            bool cut = s_roundCut;
+            s_roundCut = false;
             if (StopAtEnd && StopReached(game)) StopForGood(game);
-            else if (Repeat && s_ranThisRound && !LaneMode)
+            else if (Repeat && (s_ranThisRound || cut) && !LaneMode)
             {
                 if (s_workedThisRound) s_emptyVisited.Clear();   // this round did something: queues that follow it are not going round for nothing
                 s_ranThisRound = false;
@@ -2299,6 +2531,30 @@ public static partial class Queue
         return false;
     }
 
+    /// <summary>
+    /// A plan step (0.22.0) works out its number again as its turn comes, the plan computed from the bank as it is
+    /// now: so a plan whose item was partly made meanwhile (by hand, or by a step before) only gathers what is still
+    /// missing. Done at once when the plan needs no more of it. Once per turn (a step that waits keeps its number), and
+    /// never for a step that has started (it carries on), nor while the game is closed (the planner reads the game's
+    /// pages; offline the step keeps the number it had).
+    /// </summary>
+    static bool Resize(Game game, Step step)
+    {
+        if (step.Plan is not { } plan || step.Run != RunState.Idle || step.Ran || step.SecondsBefore > 0 || !Targets.OnMainThread) return true;
+        int? sized;
+        try { sized = Planner.Resized(game, step); }
+        catch (Exception e) { Log($"Plan step could not be worked out again: {e.Message}"); return true; }   // ponytail: keeps the old number when the planner fails
+        if (sized == null) return true;
+        if (sized <= 0)
+        {
+            End(step, StepStatus.Done, Lang.F("queue.done_plan_needs_no_more", "done: the plan needs no more {item}", ("item", step.SubjectName)));
+            return false;
+        }
+        if (step.Amount != sized) Trace($"{Number(step)}: plan number {step.Amount:N0} -> {sized:N0}");
+        step.Amount = sized.Value;
+        return true;
+    }
+
     /// <summary>An "only if" whose skill, technique or item (either item, when two are compared) this game does not have (a code from another version).</summary>
     static bool IfMissing(Game game, Goal g) => IfIsLevel(g.Until)
         ? Techniques.Is(g.Subject) ? Techniques.Find(game, g.Subject) == null : !game.LeveledEntities.Any(s => s.DisplayName.Text == g.Subject)
@@ -2309,7 +2565,7 @@ public static partial class Queue
 
     /// <summary>What it is compared with: the second item's count in the bank (two items compared), or the number.</summary>
     static int IfOther(Game game, Goal g) => IfIsRelative(g.Until)
-        ? ItemOf(game, g.Than ?? "") is { } item ? Bank(game)?.Inventory.GetQuantity(item) ?? 0 : 0
+        ? ItemOf(game, g.Than ?? "") is { } item ? Holds(game, item) : 0
         : (int)Math.Min(int.MaxValue, g.Amount);
 
     /// <summary>
@@ -2345,9 +2601,11 @@ public static partial class Queue
     static void Begin(Game game, Step step)
     {
         if (step.IsSell) { Sell(game, step); return; }
+        if (step.IsOpen) { Open(game, step); return; }
         if (step.IsEquip) { Equip(game, step); return; }
-        if (step.IsSwitch) { SwitchTo(game, step); return; }
+        if (step.IsSwitch || step.IsCall) { SwitchTo(game, step); return; }
         if (!TakeIf(game, step)) return;
+        if (!Resize(game, step)) return;
         // Offline progress without the fight's music held (see Offline.FightsAllowed): a fight is neither started nor
         // ended by the queue, the game's music player and its notice would react to it right there. The step waits.
         if (FightsWait && step.Entity == CombatId)
@@ -2525,6 +2783,35 @@ public static partial class Queue
     }
 
     /// <summary>
+    /// An "open" step (0.22.0): once what comes before it is over, opens all of the item but the number to keep, through
+    /// the game's own code (like the bank's Open button). A locked stack is never opened, and a chest whose own
+    /// requirements are not met is skipped. The game stops by itself when the bank has no room for what comes out.
+    /// </summary>
+    static void Open(Game game, Step step)
+    {
+        if (EarlierAtWork(step)) { Wait(step, Lang.T("queue.waiting_steps_before_finish", "waiting: for the steps before it to finish")); return; }
+        if (!TakeIf(game, step)) return;
+        string name = step.SubjectName != "" ? step.SubjectName : step.Name;
+        if (Bank(game) is not { } bank) { End(step, StepStatus.Skipped, Lang.T("queue.skipped_item_not_game", "skipped: this item is not in the game")); return; }
+        if (ItemOf(game, step.TargetId) is not { } item) { End(step, StepStatus.Skipped, NoItem(step.TargetId)); return; }
+        if (!item.Capabilities.TryGet<OpenableCapability>(out OpenableCapability? openable))
+            { End(step, StepStatus.Skipped, Lang.F("queue.skipped_cannot_opened", "skipped: {name} cannot be opened", ("name", name))); return; }
+        if (openable.Requirements != null && !openable.Requirements.AreMet)
+            { End(step, StepStatus.Skipped, Lang.F("queue.skipped_cannot_open_yet", "skipped: {name} cannot be opened yet", ("name", name))); return; }
+        var stacks = bank.Inventory.Stacks.Where(st => st.Item == item && !st.IsPlaceholder && st.Quantity > 0).ToList();
+        if (stacks.Any(st => st.IsLocked)) { End(step, StepStatus.Skipped, Lang.F("queue.skipped_locked_your_bank", "skipped: {name} is locked in your bank", ("name", name))); return; }
+        long owned = stacks.Sum(st => (long)st.Quantity), keep = (long)Math.Max(0, Math.Floor(step.Amount));
+        if (owned <= keep) { End(step, StepStatus.Done, Lang.F("queue.done_nothing_open_bank_holds", "done: nothing to open (the bank holds {owned:N0})", ("owned", owned))); return; }
+        ItemOpenedEventArgs result = bank.ItemOpening.OpenItem(item, (int)Math.Min(int.MaxValue, owned - keep));
+        int kinds = result.Drops.Select(d => d.Item).Distinct().Count();
+        if (result.Count > 0) { step.Ran = true; s_ranThisRound = true; s_workedThisRound = true; s_laneRan.Add(LaneOf(step)); }
+        string done = result.Count <= 0 ? Lang.T("queue.done_game_opened_nothing", "done: the game opened nothing")
+            : Lang.F("queue.done_opened", "done: opened {count:N0}, got {kinds:N0} kinds of item", ("count", result.Count), ("kinds", kinds));
+        if (result.WasStopped) done = Lang.F("queue.done_opened_bank_full", "{done} (the bank is full)", ("done", done));
+        End(step, StepStatus.Done, done);
+    }
+
+    /// <summary>
     /// An "equip" step: once what comes before it is over, puts an item from the bank on (through the game's own
     /// equip code, as the bank's Equip button does) or switches to one of the game's loadouts. A stack (arrows,
     /// bolts...) goes on whole, but for the number to keep in the bank.
@@ -2616,7 +2903,7 @@ public static partial class Queue
         if (FoodSlot(game, step.Entity) is not { } slot) return Lang.T("queue.no_food_slot", "no food slot");
         if (slot.SelectedFood?.Item is not { } item) return Lang.T("queue.no_food_selected", "no food selected");
         int left = slot.Inventory.GetQuantity(item);
-        return Lang.F("queue.left", "{left:N0} {item} left", ("left", left), ("item", item.DisplayName.GetPluralText(left)));
+        return Lang.F("queue.food_left", "until no food is left ({left:N0} {item} left)", ("left", left), ("item", item.DisplayName.GetPluralText(left)));
     }
 
     /// <summary>
@@ -2823,6 +3110,7 @@ public static partial class Queue
             RaiseChanged();
             return false;
         }
+        s_roundCut = !laneMode && index > 0;
         for (int i = 0; i < Steps.Count; i++)
         {
             Step s = Steps[i];
@@ -2921,9 +3209,114 @@ public static partial class Queue
             End(step, StepStatus.Skipped, Lang.F("queue.skipped_there_no_saved_queue", "skipped: there is no saved queue called '{targetId}'", ("targetId", step.TargetId)));
             return;
         }
+        if (step.IsCall)
+        {
+            if (string.Equals(step.TargetId, Name, StringComparison.OrdinalIgnoreCase) || s_calls.Any(c => string.Equals(c.Name, step.TargetId, StringComparison.OrdinalIgnoreCase)))
+                { End(step, StepStatus.Skipped, Lang.F("queue.skipped_call_itself", "skipped: '{queue}' is already running (a queue cannot run itself)", ("queue", step.TargetId))); return; }
+            if (s_calls.Count >= MaxCalls)
+                { End(step, StepStatus.Skipped, Lang.F("queue.skipped_calls_too_deep", "skipped: queues already run each other {count} deep", ("count", MaxCalls))); return; }
+            if (GetPreset(step.TargetId) is not { Steps.Count: > 0 })
+                { End(step, StepStatus.Skipped, Lang.F("queue.skipped_saved_queue_empty", "skipped: the saved queue '{queue}' has no steps", ("queue", step.TargetId))); return; }
+            if (step.Until != Until.Stops && Goals(step).Any(g => CallGoal(game, g, 0, 0)))
+                { End(step, StepStatus.Done, Lang.F("queue.done_call_nothing_to_do", "done: its goal is already reached, so '{queue}' does not run", ("queue", step.TargetId))); return; }
+            step.Run = RunState.Running;
+            Say(step, StepStatus.Running, Lang.F("queue.running_called", "running: '{queue}'", ("queue", step.TargetId)));
+            s_switchTo = step.TargetId;
+            s_switchFrom = step;
+            return;
+        }
         End(step, StepStatus.Done, Lang.F("queue.done_going_with", "done: going on with '{targetId}'", ("targetId", step.TargetId)));
         s_switchTo = step.TargetId;
         s_switchFrom = step;
+    }
+
+    /// <summary>
+    /// A "run a saved queue, then come back" step's turn (0.22.0): the queue as it stands waits (its steps, its
+    /// settings) and the saved queue runs from its first step, as if loaded. See <see cref="CallOver"/> for its end.
+    /// </summary>
+    static void CallNow(Step step)
+    {
+        var call = new Call
+        {
+            Name = Name, Steps = Steps, Repeat = Repeat, OnceLanes = s_onceLanes.OrderBy(l => l).ToList(), StopWhen = StopWhen, StopAtEnd = StopAtEnd,
+            At = Steps.IndexOf(step), Ran = s_ranThisRound, Worked = s_workedThisRound,
+        };
+        s_calls.Add(call);
+        string from = Name;
+        if (!LoadPresetCore(step.TargetId, out string message, byQueue: true, called: true))
+        {
+            s_calls.Remove(call);
+            End(step, StepStatus.Skipped, Lang.F("queue.skipped_there_no_saved_queue", "skipped: there is no saved queue called '{targetId}'", ("targetId", step.TargetId)));
+            return;
+        }
+        Note = Lang.F("queue.calls_saved_queue", "'{from}' runs the saved queue '{name}', then comes back.", ("from", from == "" ? Lang.T("queue.queue_before", "the queue before") : Shown(from)), ("name", Shown(Name)));
+        Trace($"runs the saved queue '{Name}' ({Steps.Count} step(s)) and comes back to step {call.At + 2}: {message}");
+    }
+
+    /// <summary>
+    /// Whether a calling step's goal is reached (0.22.0), looked at each time the called queue ends: "stops by itself"
+    /// once it ran; "N times" by its runs; "for N minutes" by the time it has been at it; the bank and levels as now.
+    /// Any other kind counts as once, so a call never goes round for ever on a goal it cannot follow.
+    /// </summary>
+    static bool CallGoal(Game game, IGoal g, int rounds, double seconds) => g.Until switch
+    {
+        Until.Stops => rounds > 0,
+        Until.Times => rounds >= g.Amount,
+        Until.Minutes => seconds >= g.Amount * 60,
+        Until.Item => Owned(game, g) >= g.Amount,
+        Until.ItemLeft => Owned(game, g) <= g.Amount,
+        Until.Level => LevelReached(game, g),
+        Until.Mastery => Mastery.Find(g.Subject) is { Done: true },
+        _ => rounds > 0,
+    };
+
+    /// <summary>
+    /// A called queue has ended (0.22.0): it runs again while its calling step's goal is not reached and it did
+    /// something this time, else the queue goes back to the one that ran it. Its own stop always sends it back.
+    /// </summary>
+    static void CallOver(Game game, string why, bool stopped)
+    {
+        Call call = s_calls[^1];
+        Step step = call.Steps[call.At];
+        call.Rounds++;
+        call.CalledRan |= s_ranThisRound;
+        bool reached = Goals(step).Any(g => CallGoal(game, g, call.Rounds, call.Seconds));
+        if (!stopped && s_ranThisRound && !reached && LoadPresetCore(step.TargetId, out _, byQueue: true, called: true))
+        {
+            Note = Lang.F("queue.call_again", "'{name}' runs again ({count} done).", ("name", Shown(Name)), ("count", call.Rounds));
+            Trace($"runs the saved queue '{Name}' again ({call.Rounds} done): {why}");
+            return;
+        }
+        Back(why);
+    }
+
+    /// <summary>Goes back to the queue that ran the one now ending (0.22.0), at the step after the calling one.</summary>
+    static void Back(string why)
+    {
+        Call call = s_calls[^1];
+        s_calls.RemoveAt(s_calls.Count - 1);
+        foreach (Step s in Steps) StopOwn(s);   // (a clean switch, as when a saved queue is loaded)
+        string called = Name;
+        Steps = call.Steps;
+        Repeat = call.Repeat;
+        s_onceLanes = new HashSet<int>(call.OnceLanes ?? new List<int>());
+        StopWhen = CleanStop(call.StopWhen);
+        StopAtEnd = StopWhen != null && call.StopAtEnd;
+        s_stopPending = false;
+        Name = s_presets.Keys.FirstOrDefault(k => string.Equals(k, call.Name, StringComparison.OrdinalIgnoreCase)) ?? "";
+        Step step = Steps[call.At];
+        s_ranThisRound = call.Ran || call.CalledRan;
+        s_workedThisRound = call.Worked || call.CalledRan;
+        s_laneRan.Clear();
+        foreach (Step s in Steps.Where(s => s.Ran)) s_laneRan.Add(LaneOf(s));
+        if (call.CalledRan) { step.Ran = true; s_laneRan.Add(LaneOf(step)); }
+        s_resume = false;
+        step.Seconds = call.Seconds;
+        End(step, StepStatus.Done, Lang.P("queue.done_ran", call.Rounds, "done: ran '{queue}' once", "done: ran '{queue}' {count} times", ("queue", step.TargetId)));
+        Note = Lang.F("queue.came_back", "{why} Back to '{name}'.", ("why", why), ("name", Name == "" ? Lang.T("queue.queue_before", "the queue before") : Shown(Name)));
+        Trace($"'{called}' is over, back to '{Name}' at step {call.At + 2}: {why}");
+        SetIndex();
+        Save();
     }
 
     static void SwitchNow(string name)
@@ -3138,7 +3531,7 @@ public static partial class Queue
 
     static int Owned(Game game, Step step) => Owned(game, (IGoal)step);
     static int Owned(Game game, IGoal g) =>
-        ItemOf(game, g.Subject) is { } item ? Bank(game)?.Inventory.GetQuantity(item) ?? 0 : 0;
+        ItemOf(game, g.Subject) is { } item ? Holds(game, item) : 0;
 
     static long Gained(IGoal g) { lock (s_gained) return s_gained.GetValueOrDefault(g.Subject); }
 
@@ -3272,7 +3665,7 @@ public static partial class Queue
                 bus.EventBus.ActionPerformed.Subscribe((sender, e) =>
                 {
                     if (sender is not ActionComponent action || e.IsSubAction) return;
-                    if (action is ArtisanActionComponent or AgilityActionComponent) return;   // counted below, as a whole
+                    if (action is ArtisanActionComponent or AgilityActionComponent or HuntingActionComponent) return;   // counted below, as a whole
                     Count(game, action.Entity.Id);
                 });
         lock (s_seen) s_seen.Clear();
@@ -3281,6 +3674,7 @@ public static partial class Queue
             string id = entity.Id;
             if (action is ArtisanActionComponent artisan) artisan.RecipeCreated += (_, _) => Count(game, id);
             else if (action is AgilityActionComponent agility) agility.CourseCompleted += (_, _) => Count(game, id);
+            else if (action is HuntingActionComponent hunting) hunting.AnimalTrapped += (_, _) => Count(game, id);   // (a catch, not a try)
             else if (action is CombatActionComponent && entity is CombatEntity combat) combat.Enemy.Killed += (_, _) => Count(game, id);
             // "Until an event is seen N times": every event the game shows for a constellation (also while closed).
             // Counted by the event's name: the game has several events of one name (one per reward size).
@@ -3398,9 +3792,9 @@ public static partial class Queue
             ? Lang.F("progress.item_left_named", "{owned:N0} {item} left, stops at {amount:N0}", ("owned", Owned(game, g)), ("item", g.SubjectName), ("amount", g.Amount))
             : Lang.F("progress.item_left", "{owned:N0} left, stops at {amount:N0}", ("owned", Owned(game, g)), ("amount", g.Amount)),
         // (a technique always says which: "level 13 / 20" on an Agility step would read as the skill's own level)
-        Until.Level => step.HasOthers || Techniques.Is(g.Subject)
+        Until.Level => (step.HasOthers || Techniques.Is(g.Subject)
             ? Lang.F("progress.level_named", "{skill} level {level} / {amount:0}", ("skill", Techniques.NameFor(g.Subject, g.SubjectName)), ("level", Level(game, g)), ("amount", g.Amount))
-            : Lang.F("progress.level", "level {level} / {amount:0}", ("level", Level(game, g)), ("amount", g.Amount)),
+            : Lang.F("progress.level", "level {level} / {amount:0}", ("level", Level(game, g)), ("amount", g.Amount))) + ActionsToLevel(game, step, g),
         Until.Minutes => $"{Clock(step.Seconds)} / {Clock(g.Amount * 60)}",
         Until.Made => step.HasOthers
             ? Lang.F("progress.made_named", "{made:N0} / {amount:N0} {item} made", ("made", Made(step, g)), ("amount", g.Amount), ("item", g.SubjectName))
@@ -3417,6 +3811,28 @@ public static partial class Queue
         Until.ToolRunsOut => ToolText(game, step, g),
         _ => Clock(step.Seconds),
     };
+
+    /// <summary>
+    /// What a step that has not started yet would find if its turn came now (0.22.0, asked by Drakorex on Discord), for
+    /// the list's State column: "would not be taken: only if ..." when its "only if" fails, "nothing to do now: 1,541 /
+    /// 335" when the bank already reaches its goal, "now 291 / 637" otherwise. Only goals that read the game; "" for the
+    /// rest (minutes, times, made...) and for steps that have started or finished. A step that rechecks its number from
+    /// its plan is shown against the number it holds now.
+    /// </summary>
+    public static string Preview(Step step)
+    {
+        if (s_game is not { } game || step.Run != RunState.Idle || step.State != "") return "";
+        try
+        {
+            if (step.If is { } g && IfShown(g) is { Known: true, Met: false } f)
+                return Lang.F("preview.not_taken", "would not be taken now: only if {condition} (now {now:N0})", ("condition", IfText(g)), ("now", f.Now));
+            if (step.IsInstant || !ReadsTheGame(step)) return "";
+            return Reached(game, step)
+                ? Lang.F("preview.reached", "nothing to do now: {progress}", ("progress", Progress(game, step)))
+                : Lang.F("preview.now", "now {progress}", ("progress", Progress(game, step)));
+        }
+        catch (Exception) { return ""; }   // (a step whose item or skill this game lacks: nothing to show)
+    }
 
     /// <summary>One line for the little on-screen reminder.</summary>
     public static string Headline

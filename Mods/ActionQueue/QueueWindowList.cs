@@ -441,8 +441,8 @@ public sealed partial class QueueWindow
     // ---------------------------------------------------------------- "then equip it"
 
     /// <summary>
-    /// Next to "only if": for a recipe whose product can be put on or into a toolbelt, an Equip step for it right after
-    /// the new step (arrows, bolts, potions, oven mitts...). Food is left out (it needs the skill that eats it).
+    /// Next to "only if": for a recipe whose product can be put to use, an Equip step for it right after the new step
+    /// (arrows, bolts, potions, oven mitts, bait, food for Combat; see <see cref="Planner.EquipStepFor"/>).
     /// </summary>
     readonly CheckBox _thenEquip = new() { Visible = false };
 
@@ -455,27 +455,7 @@ public sealed partial class QueueWindow
         Item? item;
         try { item = Targets.Product(_skills[_skillPick.Selected].Action, chosen.Value); } catch { return null; }
         if (item == null) return null;
-        // Bait (0.21.0, asked for on Nexus): the skill that fishes with it uses it next, as its own bait box does.
-        if (item.Capabilities.TryGet<FishingBaitCapability>(out _)
-            && Queue.BaitSkills(_game).FirstOrDefault(s => Queue.BaitSlot(_game, s.Id)?.BaitItems.Contains(item) == true) is { Id: not null } baitSkill)
-            return new Step
-            {
-                Entity = Step.EquipEntity, TargetId = item.Id, Subject = Step.BaitSubject, Extra = baitSkill.Id, SubjectName = baitSkill.Name,
-                Amount = 0, Name = $"Equip: {item.DisplayName.GetPluralText(1)}",
-            };
-        if (item.Capabilities.TryGet<ToolbeltCapability>(out var tool) && Queue.ToolbeltsBySlot(_game).TryGetValue(tool.FitsInSlot, out var belt))
-            return new Step
-            {
-                Entity = Step.EquipEntity, TargetId = item.Id, Subject = tool.CanEquipQuantity ? Step.ToolbeltStack : Step.ToolbeltOne,
-                Extra = belt.Entity.Id, SubjectName = belt.Entity.DisplayName.Text, Amount = 0, Name = $"Equip: {item.DisplayName.GetPluralText(1)}",
-            };
-        if (item.Capabilities.TryGet<GamesByMalcs.Melvor2.Components.Equipment.EquipmentCapability>(out var equip))
-            return new Step
-            {
-                Entity = Step.EquipEntity, TargetId = item.Id, Subject = equip.CanEquipQuantity ? "stack" : "", Amount = 0,
-                Name = $"Equip: {item.DisplayName.GetPluralText(1)}",
-            };
-        return null;
+        return Planner.EquipStepFor(_game, item);
     }
 
     /// <summary>The item the box was last shown for: another one unticks it (it is never ticked by itself for another recipe).</summary>
@@ -492,10 +472,12 @@ public sealed partial class QueueWindow
         _thenEquip.Text = equip.IsToolbelt
             ? Lang.F("window.then_toolbelt", "then put it in the {skill} toolbelt", ("skill", equip.SubjectName))
             : equip.IsBait ? Lang.F("window.then_bait", "then use it as {skill} bait", ("skill", equip.SubjectName))
+            : equip.IsFood ? Lang.F("window.then_food", "then make it {skill} food", ("skill", equip.SubjectName))
             : Lang.T("window.then_equip", "then equip it");
         _thenEquip.TooltipText = equip.IsToolbelt
             ? Lang.T("window.then_toolbelt_tip", "Adds an Equip step right after this one: it puts all of them the bank holds into the toolbelt\n(also while the game is closed).")
             : equip.IsBait ? Lang.F("window.then_bait_tip", "Adds an Equip step right after this one: {skill} then uses this bait, as its own bait box does\n(also while the game is closed).", ("skill", equip.SubjectName))
+            : equip.IsFood ? Lang.F("window.then_food_tip", "Adds an Equip step right after this one: {skill} then eats this food, as its own food box does\n(while the game is open).", ("skill", equip.SubjectName))
             : Lang.T("window.then_equip_tip", "Adds an Equip step right after this one: it puts on all of them the bank holds (a stack goes on whole).\nGear is only changed while the game is open; the steps after it wait for that.");
     }
 

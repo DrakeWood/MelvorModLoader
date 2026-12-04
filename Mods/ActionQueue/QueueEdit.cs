@@ -138,17 +138,20 @@ public static partial class Queue
         return true;
     }
 
-    // ---------------------------------------------------------------- how long a step still takes
+    // ---------------------------------------------------------------- what a step's action makes, uses and gains
 
-    /// <summary>A recipe's numbers for the estimates and the material check: its maker, looked up by skill and target.</summary>
+    /// <summary>A recipe's numbers for the estimates and the forecast: its maker, looked up by skill and target.</summary>
     static Dictionary<string, Maker> s_makers = new();
-    /// <summary>Everything an action gives (a fishing spot's other fish too), by skill and target.</summary>
+    /// <summary>Everything an action gives (a fishing spot's other fish, a chest's drops), by skill and target.</summary>
     static Dictionary<string, List<Item>> s_makes = new();
-    static ulong s_makersAt;
+    static long s_makersAt;
+
+    /// <summary>The key a step and a maker share: the skill (or the Open step for a chest) and the target.</summary>
+    static string KeyOf(Maker m) => (m.Opens ? Step.OpenEntity : m.Entity.Id) + "|" + m.Target.Id;
 
     static Maker? MakerFor(Game game, Step step)
     {
-        ulong now = Godot.Time.GetTicksMsec();
+        long now = Environment.TickCount64;
         if (s_makersAt == 0 || now - s_makersAt > 20_000)
         {
             s_makersAt = now;
@@ -158,8 +161,9 @@ public static partial class Queue
             {
                 foreach (Maker m in Planner.Makers(game).Values.SelectMany(l => l).OrderBy(m => m.Main ? 0 : 1))
                 {
-                    string key = m.Entity.Id + "|" + m.Target.Id;
+                    string key = KeyOf(m);
                     index.TryAdd(key, m);
+                    index.TryAdd(key + "|" + m.Product.Id, m);   // (the way to the goal's own item: an obstacle's reward, a fishing special)
                     if (!makes.TryGetValue(key, out List<Item>? items)) makes[key] = items = new List<Item>();
                     items.Add(m.Product);
                 }
@@ -168,10 +172,49 @@ public static partial class Queue
             s_makers = index;
             s_makes = makes;
         }
-        return s_makers.GetValueOrDefault(step.Entity + "|" + step.TargetId);
+        string at = step.Entity + "|" + step.TargetId;
+        return (step.Subject is { Length: > 0 } item ? s_makers.GetValueOrDefault(at + "|" + item) : null) ?? s_makers.GetValueOrDefault(at);
     }
 
-    /// <summary>What is left of a step's own goal, in its own unit (seconds for "for N minutes"); null when it cannot be counted.</summary>
+    static List<Item> MakesOf(Step step) => s_makes.GetValueOrDefault(step.Entity + "|" + step.TargetId) ?? new List<Item>();
+
+    /// <summary>XP per action of a step's action, read through the planner (bonuses as they are now) and kept 10 seconds.</summary>
+    static readonly Dictionary<string, (double Xp, long At)> s_xpPerAction = new();
+
+    static double XpEach(Game game, Step step)
+    {
+        string key = $"{step.Entity}|{step.TargetId}|{step.Extra}";
+        long now = Environment.TickCount64;
+        if (s_xpPerAction.TryGetValue(key, out var known) && now - known.At <= 10_000) return known.Xp;
+        double xp = 0;
+        try { if (Targets.Find(game, step.Entity) is { } action) xp = Planner.XpPerAction(game, action, new Target(step.TargetId, step.Name, step.Extra)); } catch (Exception) { }
+        s_xpPerAction[key] = (xp, now);
+        return xp;
+    }
+
+    /// <summary>
+    /// The skill a level goal trains, when the step's own action gains that skill's XP (burning logs to a Firemaking
+    /// level, not chopping them for it) and its XP can be read; null otherwise. Techniques have levels of their own.
+    /// </summary>
+    static GamesByMalcs.Melvor2.Components.Experience.ExperienceComponent? TrainedBy(Game game, Step step, IGoal g)
+    {
+        if (g.Until != Until.Level || Techniques.Is(g.Subject)) return null;
+        if (Targets.Find(game, step.Entity) is not { } action || action.Entity.DisplayName.Text != g.Subject) return null;
+        return game.LeveledEntities.FirstOrDefault(s => s.DisplayName.Text == g.Subject)?.Experience;
+    }
+
+    /// <summary>The XP a skill still needs for a level, counted from <paramref name="from"/> XP (its XP now when null).</summary>
+    static double XpToLevel(GamesByMalcs.Melvor2.Components.Experience.ExperienceComponent xp, double level, double? from = null)
+    {
+        return Math.Max(0, xp.Table.GetXpForLevel(Math.Clamp((int)level, 1, xp.LevelCap)) - (from ?? xp.Xp));
+    }
+
+    // ---------------------------------------------------------------- how long a step still takes
+
+    /// <summary>
+    /// What is left of a step's own goal, in its own unit (seconds for "for N minutes", XP for a level, counts for a
+    /// mastery task); null when it cannot be counted.
+    /// </summary>
     static double? Left(Game game, Step step) => step.Until switch
     {
         Until.Minutes => Math.Max(0, step.Amount * 60 - step.Seconds),
@@ -179,6 +222,8 @@ public static partial class Queue
         Until.Made => Math.Max(0, step.Amount - Made(step, step)),
         Until.Times => Math.Max(0, step.Amount - Times(step, step)),
         Until.Spent => Math.Max(0, step.Amount - Spent(step, step)),
+        Until.Level => TrainedBy(game, step, step) is { } skill ? XpToLevel(skill, step.Amount) : null,
+        Until.Mastery => Mastery.Find(step.Subject) is { Done: false } task ? task.Size - Math.Min(task.Counter?.CurrentProgress ?? 0, task.Size) : null,
         _ => null,
     };
 
@@ -187,8 +232,8 @@ public static partial class Queue
 
     /// <summary>
     /// About how many seconds a step still needs at the current speed, and where the number comes from (its own pace so
-    /// far, or the recipe's time). Null when it cannot be told honestly: fights, hunts, levels, mastery tasks, a step
-    /// that stops by itself. Time spent waiting is never counted.
+    /// far, or the recipe's time). Null when it cannot be told honestly: fights, a step that stops by itself.
+    /// Time spent waiting is never counted.
     /// </summary>
     public static (double Seconds, EstimateFrom From)? Estimate(Step step)
     {
@@ -207,29 +252,53 @@ public static partial class Queue
             if (ran >= 15 && done > 0) return (rest * ran / done, EstimateFrom.Pace);
         }
         else s_pace.Remove(step);
-        return Modelled(game, step, rest) is { } model ? (model, EstimateFrom.Recipe) : null;
+        Maker? m = MakerFor(game, step);
+        return m != null && m.Seconds > 0 && ActionsFor(game, step, step, m, rest) is { } actions ? (actions * m.Seconds, EstimateFrom.Recipe) : null;
     }
 
     /// <summary>Where a step's time left comes from: its own number of minutes, the pace it kept, or the recipe's time.</summary>
     public enum EstimateFrom { Exact, Pace, Recipe }
 
-    /// <summary>The recipe's own time for what is left, where one counted unit is plainly known (Codex and Gemini: no guesses).</summary>
-    static double? Modelled(Game game, Step step, double rest)
+    /// <summary>
+    /// How many actions <paramref name="rest"/> of a goal still takes, where one counted unit is plainly known (Codex and
+    /// Gemini: no guesses): items of the step's own product, actions of a recipe, a material used up, the XP of a level
+    /// the step trains, a mastery task. The same count serves the time left, the forecast and "about N more".
+    /// </summary>
+    static double? ActionsFor(Game game, Step step, IGoal g, Maker m, double rest)
     {
-        Maker? m = MakerFor(game, step);
-        if (m == null || m.Seconds <= 0 || m.PerAction <= 0) return null;
-        switch (step.Until)
+        switch (g.Until)
         {
             case Until.Item or Until.Made:
-                return m.Product.Id == step.Subject ? rest / m.PerAction * m.Seconds : null;
+                return m.PerAction > 0 && m.Product.Id == g.Subject && string.IsNullOrEmpty(step.Mode) ? Math.Ceiling(rest / m.PerAction) : null;
             case Until.Times:
                 // Trees and rocks count every hit, Herblore every bottle: one count is not one of these actions.
-                return m.Costs.Count > 0 || step.Entity == FishingId ? rest * m.Seconds : null;
+                // A hunt counts its catches (Counts: the tries for one).
+                return step.Entity == HuntingId ? Math.Ceiling(rest / Math.Max(0.01, m.Counts)) : m.Costs.Count > 0 || step.Entity == FishingId ? rest : null;
             case Until.Spent:
-                int each = m.Costs.Where(c => c.Item.Id == step.Subject).Sum(c => c.Quantity);
-                return each > 0 ? rest / (each * (1 - m.Preservation)) * m.Seconds : null;
+                int each = m.Costs.Where(c => c.Item.Id == g.Subject).Sum(c => c.Quantity);
+                return each > 0 ? Math.Ceiling(rest / (each * (1 - m.Preservation))) : null;
+            case Until.Level:
+                double xp = XpEach(game, step);
+                return xp > 0 && TrainedBy(game, step, g) != null ? Math.Ceiling(rest / xp) : null;
+            case Until.Mastery:
+                return Mastery.Find(g.Subject) is { } task ? task.CountsItems ? (m.PerAction > 0 ? Math.Ceiling(rest / m.PerAction) : null) : rest : null;
         }
         return null;
+    }
+
+    /// <summary>", about 640 more" after a level goal (0.22.0, asked by Drakorex on Discord): the actions still to go.</summary>
+    static string ActionsToLevel(Game game, Step step, IGoal g)
+    {
+        if (!Targets.OnMainThread) return "";
+        try
+        {
+            if (TrainedBy(game, step, g) is not { } skill) return "";
+            double left = XpToLevel(skill, g.Amount);
+            if (left <= 0) return "";
+            double xp = XpEach(game, step);
+            return xp > 0 ? Lang.F("progress.actions_to_level", ", about {count:N0} more", ("count", Math.Ceiling(left / xp))) : "";
+        }
+        catch (Exception) { return ""; }
     }
 
     const string FishingId = "MelvorBase:Fishing", HuntingId = "MelvorBase:Hunting";
@@ -246,13 +315,167 @@ public static partial class Queue
         return Lang.F("window.short_dh", "{d:0}d {h:0}h", ("d", d), ("h", hours));
     }
 
+    // ---------------------------------------------------------------- the bank, step by step through the queue
+
+    /// <summary>
+    /// What the bank holds as the queue's steps run, one after the other, from what it holds now. One forecast serves the
+    /// list's "may run short of" warning and the planner (which must not count the ore an earlier step will use).
+    /// <see cref="Stock"/> is the best guess for every item a step touched; <see cref="Unsure"/> holds the items whose
+    /// number is only a guess (a side product, a step with no plain end, another lane), which are never warned about,
+    /// and <see cref="Lost"/> is set once a step may bring in anything at all (a fight, a "go to"): no warning after it
+    /// is a fact (Codex and Gemini).
+    /// </summary>
+    internal sealed class Forecast
+    {
+        public readonly Dictionary<string, double> Stock = new();
+        public readonly HashSet<string> Unsure = new();
+        public readonly Dictionary<Step, string> Short = new();
+        /// <summary>A skill's XP once the level steps before have run (26 to 28, then 28 to 30 starts at 28).</summary>
+        public readonly Dictionary<string, double> XpThen = new();
+        public bool Lost;
+    }
+
+    /// <summary>
+    /// Runs the forecast over <paramref name="steps"/>. <paramref name="thisRound"/>: a finished step makes nothing more
+    /// (the warnings); otherwise a finished step whose lane starts over counts again (the planner, which adds after the
+    /// whole queue). <paramref name="warn"/> fills <see cref="Forecast.Short"/>.
+    /// </summary>
+    internal static Forecast Foresee(Game game, IEnumerable<Step> steps, bool thisRound, bool warn, Forecast? into = null)
+    {
+        Forecast f = into ?? new Forecast();
+        Walk(game, f, steps, thisRound, warn, 0);
+        return f;
+    }
+
+    /// <summary>What "the bank holds" by now in the forecast: its number, else what the bank holds (with what is worn, as goals read it).</summary>
+    static double Have(Game game, Forecast f, string id) =>
+        f.Stock.TryGetValue(id, out double n) ? n : ItemOf(game, id) is { } item ? Holds(game, item) : 0;
+
+    static void Walk(Game game, Forecast f, IEnumerable<Step> steps, bool thisRound, bool warn, int depth)
+    {
+        foreach (Step step in steps)
+        {
+            // A step that is over makes nothing more this round; after the queue, only when its lane comes round again.
+            if (step.Run == RunState.Done && (thisRound || (Running || Paused) && !LaneRepeats(LaneOf(step)))) continue;
+            if (step.IsSwitch) { f.Lost = true; return; }   // the queue goes on with another one: nothing after it is this queue's
+            // An "only if" by its turn, as far as the forecast knows (a level as it is now); a step that has started carries on.
+            bool? taken = step.If is { } condition && !step.Ran && step.SecondsBefore <= 0 ? WouldHold(game, f, condition) : true;
+            if (taken == false) continue;
+            if (step.IsSell || step.IsOpen)
+            {
+                // (both keep Amount in the bank and take the rest; what a chest gives is a matter of chance)
+                if (step.Amount >= 0) f.Stock[step.TargetId] = Math.Min(Have(game, f, step.TargetId), step.Amount);
+                if (step.IsOpen) { MakerFor(game, step); foreach (Item drop in MakesOf(step)) f.Unsure.Add(drop.Id); }
+                continue;
+            }
+            if (step.IsEquip) { Equipped(game, f, step); continue; }
+            if (step.IsCall) { Called(game, f, step, thisRound, warn, depth); continue; }
+            if (step.IsInstant) continue;
+            Worked(game, f, step, taken == null, warn);
+        }
+    }
+
+    /// <summary>An "only if" as the forecast sees it: null when it reads an item whose number is only a guess.</summary>
+    static bool? WouldHold(Game game, Forecast f, Goal c)
+    {
+        if (IfIsLevel(c.Until)) return IfHolds(game, c);
+        if (f.Unsure.Contains(c.Subject) || IfIsRelative(c.Until) && f.Unsure.Contains(c.Than ?? "")) return null;
+        if (ItemOf(game, c.Subject) == null || IfIsRelative(c.Until) && ItemOf(game, c.Than ?? "") == null) return false;   // (something this game lacks never holds)
+        return Holds(c.Until, Have(game, f, c.Subject), IfIsRelative(c.Until) ? Have(game, f, c.Than ?? "") : c.Amount);
+    }
+
+    /// <summary>
+    /// An Equip step: with "worn counts as in the bank" nothing the goals read changes; otherwise a stack or a toolbelt
+    /// leaves its kept number in the bank and one piece of gear leaves one fewer. Food, bait and loadouts take what
+    /// their box takes: not foreseen.
+    /// </summary>
+    static void Equipped(Game game, Forecast f, Step step)
+    {
+        if (step.IsFood || step.IsBait || step.TargetId.StartsWith(Step.LoadoutPrefix, StringComparison.Ordinal)) { f.Unsure.Add(step.TargetId); return; }
+        if (CountWorn) return;
+        double have = Have(game, f, step.TargetId);
+        f.Stock[step.TargetId] = step.Subject is "stack" or Step.ToolbeltStack ? Math.Min(have, Math.Max(0, step.Amount)) : Math.Max(0, have - 1);
+    }
+
+    /// <summary>
+    /// A "Run a saved queue" step: its queue's steps, as many times as its goal says when that is a number of times (once
+    /// otherwise, and then what comes after is not judged: how many runs a goal on the bank or a level takes is not foreseen).
+    /// </summary>
+    static void Called(Game game, Forecast f, Step step, bool thisRound, bool warn, int depth)
+    {
+        if (depth >= MaxCalls || GetPreset(step.TargetId) is not { } preset) { f.Lost = true; return; }
+        int runs = step.Until == Until.Times ? (int)Math.Clamp(step.Amount - Times(step, step), 0, 100) : 1;
+        for (int r = 0; r < runs; r++) Walk(game, f, preset.Steps.Select(Copy), thisRound: true, warn: false, depth + 1);
+        if (step.Until is not (Until.Stops or Until.Times) || step.HasOthers) f.Lost = true;
+    }
+
+    /// <summary>
+    /// A skill's step: how many actions it still takes by its own goal (<see cref="ActionsFor"/>), its materials taken
+    /// off (preservation counted) and its product added, as far as the materials go. A step with a second goal, or an
+    /// "only if" that may or may not hold, may end sooner: its materials are counted in full (never too few) and what it
+    /// makes is not counted on.
+    /// </summary>
+    static void Worked(Game game, Forecast f, Step step, bool maybe, bool warn)
+    {
+        Maker? m = MakerFor(game, step);
+        if (m == null) { f.Lost = true; return; }   // a step that may bring in anything at all (a fight's drops)
+        string product = m.Product.Id;
+        foreach (Item made in MakesOf(step))
+            if (made.Id != product) f.Unsure.Add(made.Id);   // (a spot's other fish, side products: amounts not known)
+        double? actions = null;
+        if (step.Entity != HuntingId)   // (a hunt: any trap will do, and the catch is a matter of chance)
+        {
+            double? rest = step.Until switch
+            {
+                Until.Item when product == step.Subject => Math.Max(0, step.Amount - (step.Ran ? Counted(game, step) : Have(game, f, product))),
+                Until.Level when TrainedBy(game, step, step) is { } skill => XpLeft(f, skill, step),
+                _ => Left(game, step),
+            };
+            if (rest is { } r) actions = r <= 0 ? 0 : ActionsFor(game, step, step, m, r);
+        }
+        if (actions is not { } n)
+        {
+            // No plain end: what it makes and uses is not judged from here on.
+            f.Unsure.Add(product);
+            foreach (var c in m.Costs) f.Unsure.Add(c.Item.Id);
+            return;
+        }
+        bool exact = !maybe && !step.HasOthers;
+        double possible = n;
+        string? warning = null;
+        foreach ((Item item, int quantity) in m.Costs)
+        {
+            double need = n * quantity * (1 - m.Preservation), have = Have(game, f, item.Id);
+            // (one batch needs the whole cost however lucky the preservation is)
+            if (warn && exact && !f.Lost && !f.Unsure.Contains(item.Id) && warning == null && (have + 0.5 < need || n >= 1 && have < quantity))
+                warning = Lang.F("queue.may_run_short", "may run short of {item}: ~{need:N0} needed, ~{have:N0} by then",
+                    ("item", item.DisplayName.GetPluralText(2)), ("need", Math.Max(quantity, Math.Ceiling(need))), ("have", Math.Floor(have)));
+            if (exact && quantity > 0) possible = Math.Min(possible, have / (quantity * (1 - m.Preservation)));
+        }
+        if (warning != null) f.Short[step] = warning;
+        possible = Math.Max(0, possible);
+        foreach ((Item item, int quantity) in m.Costs)
+            f.Stock[item.Id] = Math.Max(0, Have(game, f, item.Id) - possible * quantity * (1 - m.Preservation));
+        if (!exact || !string.IsNullOrEmpty(step.Mode)) { f.Unsure.Add(product); return; }   // (the anvil's way of making gives none of the product)
+        double gained = Have(game, f, product) + possible * m.PerAction;
+        f.Stock[product] = step.Until == Until.Item && product == step.Subject ? Math.Min(gained, Math.Max(step.Amount, Have(game, f, product))) : gained;
+    }
+
+    /// <summary>The XP a level step still needs, starting where the level steps before it for the same skill end.</summary>
+    static double XpLeft(Forecast f, GamesByMalcs.Melvor2.Components.Experience.ExperienceComponent skill, Step step)
+    {
+        double from = Math.Max(skill.Xp, f.XpThen.GetValueOrDefault(step.Subject));
+        double left = XpToLevel(skill, step.Amount, from);
+        f.XpThen[step.Subject] = from + left;
+        return left;
+    }
+
     // ---------------------------------------------------------------- will a step find its materials?
 
     /// <summary>
-    /// Steps that may run short of a material this round, with the line to show: the steps still to come, in order, from
-    /// what the bank holds now. Only what can be counted is judged: a crafting step with a known number of creations;
-    /// anything a step with no plain end (or another lane, a sale of unknown size, an equip, a "go to") changes is not
-    /// judged at all, so a warning is never a guess (Codex and Gemini).
+    /// Steps that may run short of a material this round, with the line to show: the steps still to come in each lane,
+    /// in order, from what the bank holds now (<see cref="Foresee"/>). Only what can be counted is judged; anything
+    /// another lane makes or uses runs beside this one and is not judged at all, so a warning is never a guess.
     /// </summary>
     public static Dictionary<Step, string> Shortages()
     {
@@ -262,82 +485,19 @@ public static partial class Queue
         try
         {
             foreach (int lane in Steps.Select(LaneOf).Distinct())
-                ShortagesIn(game, lane, found);
+            {
+                var f = new Forecast();
+                foreach (Step other in Steps.Where(s => LaneOf(s) != lane && !s.IsInstant))
+                {
+                    if (MakerFor(game, other) is not { } om) { f.Lost = true; continue; }
+                    foreach (Item made in MakesOf(other)) f.Unsure.Add(made.Id);
+                    foreach (var c in om.Costs) f.Unsure.Add(c.Item.Id);
+                }
+                Foresee(game, Steps.Where(s => LaneOf(s) == lane), thisRound: true, warn: true, f);
+                foreach (var (step, line) in f.Short) found[step] = line;
+            }
         }
         catch (Exception e) { Trace("shortages: " + e.Message); }
         return found;
-    }
-
-    static void ShortagesIn(Game game, int lane, Dictionary<Step, string> found)
-    {
-        var stock = new Dictionary<string, double>();
-        var unsure = new HashSet<string>();
-        // What other lanes make or use runs beside this one: none of it is judged here.
-        bool anything = false;   // a step that may bring in anything at all (a fight's drops, thieving): nothing is judged after it
-        foreach (Step other in Steps.Where(s => LaneOf(s) != lane && !s.IsInstant))
-        {
-            if (MakerFor(game, other) is not { } om) { anything = true; continue; }
-            foreach (Item made in s_makes.GetValueOrDefault(other.Entity + "|" + other.TargetId) ?? new List<Item>()) unsure.Add(made.Id);
-            foreach (var c in om.Costs) unsure.Add(c.Item.Id);
-        }
-        double Have(string id) => stock.TryGetValue(id, out double n) ? n : ItemOf(game, id) is { } item ? Bank(game)?.Inventory.GetQuantity(item) ?? 0 : 0;
-        // An "only if" by its turn: as far as the forecast knows (a level as it is now); unknown when it reads an item not judged.
-        bool? WouldHold(Goal c)
-        {
-            if (IfIsLevel(c.Until)) return IfHolds(game, c);
-            if (unsure.Contains(c.Subject) || IfIsRelative(c.Until) && unsure.Contains(c.Than ?? "")) return null;
-            return Holds(c.Until, Have(c.Subject), IfIsRelative(c.Until) ? Have(c.Than ?? "") : c.Amount);
-        }
-
-        foreach (Step step in Steps.Where(s => LaneOf(s) == lane))
-        {
-            if (anything) return;
-            if (step.Run == RunState.Done) continue;
-            if (step.IsSwitch) return;   // the queue goes on with another one: nothing after it is this queue's
-            bool? taken = step.If is { } condition && !step.Ran ? WouldHold(condition) : true;
-            if (taken == false) continue;   // (not taken by its turn)
-            if (step.IsSell)
-            {
-                if (step.Amount >= 0) stock[step.TargetId] = Math.Min(Have(step.TargetId), step.Amount);
-                continue;
-            }
-            if (step.IsEquip) { unsure.Add(step.TargetId); continue; }
-            Maker? m = MakerFor(game, step);
-            if (m == null) { anything = true; continue; }
-            string product = m.Product.Id;
-            foreach (Item made in s_makes.GetValueOrDefault(step.Entity + "|" + step.TargetId) ?? new List<Item>())
-                if (made.Id != product) unsure.Add(made.Id);   // (a spot's other fish, side products: amounts not known)
-            // Not judged: an "only if" that may or may not hold, the anvil's way of making (no product), hunts (any trap will do).
-            double? creations = step.HasOthers || taken == null || !string.IsNullOrEmpty(step.Mode) || step.Entity == HuntingId ? null : step.Until switch
-            {
-                Until.Item when step.Subject == product => Math.Ceiling(Math.Max(0, step.Amount - (step.Ran ? Counted(game, step) : Have(product))) / m.PerAction),
-                Until.Made when step.Subject == product => Math.Ceiling(Math.Max(0, step.Amount - Made(step, step)) / m.PerAction),
-                Until.Times when m.Costs.Count > 0 => Math.Max(0, step.Amount - Times(step, step)),
-                _ => null,
-            };
-            if (creations is not { } n)
-            {
-                // No plain end: what it makes and uses is not judged from here on.
-                unsure.Add(product);
-                foreach (var c in m.Costs) unsure.Add(c.Item.Id);
-                continue;
-            }
-            double possible = n;
-            string? warning = null;
-            foreach ((Item item, int quantity) in m.Costs)
-            {
-                if (unsure.Contains(item.Id)) continue;
-                double need = n * quantity * (1 - m.Preservation), have = Have(item.Id);
-                // (one batch needs the whole cost however lucky the preservation is)
-                if ((have + 0.5 < need || n >= 1 && have < quantity) && warning == null)
-                    warning = Lang.F("queue.may_run_short", "may run short of {item}: ~{need:N0} needed, ~{have:N0} by then",
-                        ("item", item.DisplayName.GetPluralText(2)), ("need", Math.Max(quantity, Math.Ceiling(need))), ("have", Math.Floor(have)));
-                possible = Math.Min(possible, quantity <= 0 ? n : have / (quantity * (1 - m.Preservation)));
-            }
-            if (warning != null) found[step] = warning;
-            foreach ((Item item, int quantity) in m.Costs)
-                if (!unsure.Contains(item.Id)) stock[item.Id] = Math.Max(0, Have(item.Id) - Math.Max(0, possible) * quantity * (1 - m.Preservation));
-            if (!unsure.Contains(product)) stock[product] = Have(product) + Math.Max(0, possible) * m.PerAction;
-        }
     }
 }

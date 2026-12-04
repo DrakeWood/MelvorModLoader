@@ -596,6 +596,61 @@ public static class Targets
     }
 
     /// <summary>
+    /// The requirement lists <see cref="Allowed"/> checks for an action's target, in its order (display lists left out);
+    /// empty when none are known. The planner uses them to tell whether only levels the queue will reach are missing.
+    /// </summary>
+    public static IEnumerable<ConditionGroup?> Needs(ActionComponent action, Target target)
+    {
+        switch (action)
+        {
+            case WoodcuttingActionComponent c: return new[] { c.Trees.Keys.FirstOrDefault(r => r.Id == target.Id)?.Requirements };
+            case MiningActionComponent c: return new[] { c.Rocks.Keys.FirstOrDefault(r => r.Id == target.Id)?.Requirements };
+            case FishingActionComponent c:
+            {
+                FishingRecipe? r = c.Locations.Values.SelectMany(l => l.Recipes).FirstOrDefault(x => x.Recipe.Id == target.Id)?.Recipe;
+                return new[] { r?.Requirements, r?.Location?.Requirements };
+            }
+            case ArtisanActionComponent c: return RecipeGates(c, target.Id, null);
+            case CookingActionComponent c: return RecipeGates(c, target.Id, null);
+            case FiremakingActionComponent c: return RecipeGates(c, target.Id, null);
+            case HerbloreActionComponent c: return RecipeGates(c, target.Id, c.ActiveRecipes.Keys.FirstOrDefault(x => x.Id == target.Id)?.PotionGroup);
+            case AstrologyActionComponent c:
+            {
+                var r = c.ActiveConstellations.Keys.FirstOrDefault(x => x.Id == target.Id);
+                return new[] { r?.Requirements, r?.SecondaryRequirements };
+            }
+            case CombatActionComponent { Entity: CombatEntity combat }:
+            {
+                BaseCombatArea? area = CombatArea(combat, target);
+                Enemy? enemy = area is CombatArea normal ? normal.Enemies.FirstOrDefault(e => e.Id == target.Id) : null;
+                return new[] { area?.UnlockRequirements, enemy?.Requirements };
+            }
+        }
+        return Array.Empty<ConditionGroup?>();
+    }
+
+    static ConditionGroup?[] RecipeGates<TRecipe, TActive>(CraftingActionComponent<TRecipe, TActive> c, string id, HerblorePotionGroup? group)
+        where TRecipe : class, ICraftingRecipe, INamespacedDataClass<TRecipe> where TActive : class, IActiveCraftingRecipe
+    {
+        TRecipe? r = c.ActiveRecipes.Keys.FirstOrDefault(x => x.Id == id);
+        return new[] { r?.Requirements, (r as ICategorizedRecipe<RecipeCategory>)?.Category?.Requirements, group?.Requirements };
+    }
+
+    /// <summary>A crafting recipe's own unlock requirements (Smithing to Herblore), or null for other actions (0.22.0).</summary>
+    public static ConditionGroup? RecipeRequirements(ActionComponent action, Target target) => action switch
+    {
+        ArtisanActionComponent c => RecipeNeeds(c, target.Id),
+        CookingActionComponent c => RecipeNeeds(c, target.Id),
+        FiremakingActionComponent c => RecipeNeeds(c, target.Id),
+        HerbloreActionComponent c => RecipeNeeds(c, target.Id),
+        _ => null,
+    };
+
+    static ConditionGroup? RecipeNeeds<TRecipe, TActive>(CraftingActionComponent<TRecipe, TActive> c, string id)
+        where TRecipe : class, ICraftingRecipe, INamespacedDataClass<TRecipe> where TActive : class, IActiveCraftingRecipe =>
+        c.ActiveRecipes.Keys.FirstOrDefault(r => r.Id == id)?.Requirements;
+
+    /// <summary>
     /// Requirement lists and display lists in the order the player meets them: the first unmet requirement is named in
     /// the game's words ("needs Crafting Level 47", "needs ... Astrology ..."); a display list not met is "the game does not
     /// show it yet" (0.21.0). Null lists hold.

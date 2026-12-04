@@ -1,4 +1,4 @@
-Action Queue 0.21.0  -  a mod for Melvor Idle 2
+Action Queue 0.22.0  -  a mod for Melvor Idle 2
 ==============================================
 
 Chains actions: do one thing until a goal is reached, then start the next. For example:
@@ -44,7 +44,8 @@ columns' widths; a double-click on one puts the normal widths back. All of it is
      until only 5 of your food are left).
      "Done this many times" counts each finished action, the way mastery does: every
      catch at a fishing spot (whatever fish it gives), every hit on a tree or rock,
-     every finished bar or potion, every lap of an agility course, every monster killed.
+     every finished bar or potion, every lap of an agility course, every animal a hunt
+     catches (not the trap tries that miss), every monster killed.
      For that goal the food you are eating is filled in (or, with none chosen, the food
      your bank has most of) and the number starts at 5.
      For the item goal, the item is filled in with what the chosen action makes
@@ -70,15 +71,17 @@ columns' widths; a double-click on one puts the normal widths back. All of it is
      is at least (or below) a level, the bank holds at least (or fewer than) a number of an
      item, or the bank holds fewer of one item than of another (see ONLY IF).
   2d. For a recipe that makes something to put on (arrows, bolts, javelins), to put in a
-     toolbelt (potions, oven mitts) or fishing bait, a box "then equip it" (or "then put it in
-     the Mining toolbelt", or "then use it as Fishing bait") shows under the form. Ticked, Add
-     step also adds an Equip step for it right after. That step puts on all of them the bank
-     holds, or makes the bait the one Fishing uses; gear waits for the game to be open, the
-     toolbelt and the bait do not (see EQUIP and BAIT).
+     toolbelt (potions, oven mitts), fishing bait or food, a box "then equip it" (or "then put
+     it in the Mining toolbelt", "then use it as Fishing bait", "then make it Combat food")
+     shows under the form. Ticked, Add step also adds an Equip step for it right after. That
+     step puts on all of them the bank holds, or makes it the bait Fishing uses or the food
+     Combat eats; gear and food wait for the game to be open, the toolbelt and the bait do not
+     (see EQUIP and BAIT). A plan kept as a saved queue ends with the same Equip step.
   3. "Add step". Repeat for the next steps, then "Start the queue".
-  A step can also sell, equip, or go on with a saved queue: choose "Sell from the bank",
-  "Equip" or "Go to a saved queue" at the end of the skill list (see SELLING, EQUIP and
-  GO TO A SAVED QUEUE).
+  A step can also sell, equip, open chests, or go on with a saved queue: choose "Sell from the
+  bank", "Equip", "Go to a saved queue", "Open from the bank" or "Run a saved queue, then come
+  back" at the end of the skill list (see SELLING, EQUIP, GO TO A SAVED QUEUE, OPEN FROM THE
+  BANK and RUN A SAVED QUEUE, THEN COME BACK).
 While the queue runs, one line at the top of the screen shows the current step.
 The list's Time column shows how long a running step has been at it, and how long a finished
 one took. Only the time a step really runs counts, not the time it waits for materials or a
@@ -86,13 +89,17 @@ free slot; after a pause it carries on from where it was. With "start over at th
 step that waits for its turn in the next round shows last round's time in brackets.
 The Time column also says about how long a step still needs: "~12m" before it starts and
 "0:42 · ~12m" while it runs. While it runs the number comes from the pace the step has kept so
-far; before that from the recipe's own time at your current speed. A step whose time cannot be
-told honestly (a fight, a hunt, a level, a mastery task, one that stops by itself) shows none.
+far; before that from the recipe's own time at your current speed. A level goal counts the
+XP still to go and what one action gives now, a mastery task what it still counts. A step whose
+time cannot be told honestly (a fight, one that stops by itself) shows none.
 A step that may run short of a material says so in its State column before its turn: "may run
 short of Iron Ore: ~200 needed, ~100 by then". It is counted from what the bank holds now and
-what the steps before it make and use this round, with your preservation chance. Only what can
-be counted is judged: after a step with no plain end, a fight or thieving, another lane's work,
-an equip or a "go to", the items involved are left alone. Luck can still go either way, so no
+what the steps before it make and use this round, with your preservation chance: steps to a
+number of items, a number of times, a level, a mastery task or a number used up, sales, Open
+steps, and the steps of a saved queue run a number of times. The planner works from the same
+forecast, so a plan never counts on ore a step before it will use. Only what can be counted is
+judged: after a step with no plain end, a fight, another lane's work, food or bait put in
+place or a "go to", the items involved are left alone. Luck can still go either way, so no
 warning does not promise there is enough. It is only a warning: the step still runs and ends
 as always when the materials are gone. "~12m" in the Time column is the time left, not the
 total; a step with an "or" goal shows none (another goal may end it sooner).
@@ -150,20 +157,20 @@ Press "Plan an item" at the top of the window.
      takes off what your bank already holds, and lists the steps with the time they take.
   3. "Add these steps to the queue" puts them at the end of the queue. They are ordinary
      steps: reorder, remove or mix them with steps you add by hand.
-"every material" (under the item) is for a queue that starts over. Every material
-gets its step, none is skipped because the bank already has some. Each material step tops
+"full round of materials (for loops)" (under the item) is for a queue that starts over. Every material
+gets its step sized for one round, none is skipped because the bank already has some. Each material step tops
 the bank up to what one round needs ("I own this many"), so a round only gathers what the
 round before used and nothing piles up. With "Make" the item itself is "make this many
 more", so every round makes it again. With "Own in total" it stays "until I own this many":
 a round only makes what was used since, and the bank stays at the number you asked for.
-"every material" is ticked by itself while "Start over at the end" is on for the plan's lane.
+"full round of materials (for loops)" is ticked by itself while "Start over at the end" is on for the plan's lane.
 "skip if enough in the bank" (under the item, with "Own in total" only) gives every step of
 the plan the same "only if the bank holds fewer than N" of the item, N being your number. A
 round in which the bank already holds N then takes none of the chain: with 10 Iron Daggers in
 the bank, the ore is not mined and the bars are not smelted. Each step is looked at when its
 turn comes (see ONLY IF), and one that has started carries on. A "then sell them" step is not
 skipped. A round in which nothing in the queue is taken ends the queue: it does not wait for the
-bank to run low again (for that, give it something else to do, or use lanes). The box is ticked by itself while "Start over at the end" is on, like "every material".
+bank to run low again (for that, give it something else to do, or use lanes). The box is ticked by itself while "Start over at the end" is on, like "full round of materials (for loops)".
 Several plans can be added one after another. A later plan knows what the earlier ones will
 make and use up, so two plans never count on the same ore. A step with an "only if" counts
 when it would be taken by what the bank holds by its turn.
@@ -172,8 +179,113 @@ unlocked (Headless Bolts from Ironsteel Bars), it takes the one you can do (from
 Yellow lines are items to bring yourself: no skill makes them (monster drops, shop items),
 or every recipe for them is still locked. An item you cannot make at all yet is not planned.
 "then sell them" (under the item) adds a last step that sells what the plan made;
-with "Make", what you had before is kept.
+with "Make", what you had before is kept. When the item's recipe has the Sacrificial Anvil
+(Smithing) or Astral Offerings (Beastcrafting weapons and armour) and you have it unlocked,
+the item is offered that way instead and there is no sale: that step reads "(Sacrificial
+Anvil)" or "(Astral Offerings)" and counts the times it is made, as what is offered never
+reaches the bank ("recheck materials when each step starts" is then not used).
 Times are for normal game speed and are a forecast, not a promise.
+"Mastery task" (the third choice next to "Make" and "Own in total") plans until a mastery task of
+the item's recipe is complete, e.g. "Create 500 Copper Gear Melee Weapons" for a Copper Sword.
+Only items with an unfinished task are listed in this mode. Pick the task in the list that
+appears in place of the number. Most tasks count the times the
+recipe is done, not the items: what doubling adds does not bring them closer. So the last step
+runs "until the mastery task is complete", and its materials are planned for every time still to
+go (500 minus what the task shows now), with no credit for doubling. A task that counts the items
+made ("Gain 850 Mithril Arrows", "Brew 15,000 Potency 1 Combat Potions": a brew makes 16) is
+planned for that many items, doubling included. The steps before it (ores, bars) are planned as
+usual.
+The same list also holds unlock checkpoints: a locked recipe that needs so many of the item
+gained first ("Unlock Astrology Potion P1-B: gain 750 Astrology Potion P1-A", shown with 568 /
+750). Picking one plans "make N more" for what is still to gain, with its materials.
+"Skill level" (the fifth choice) plans making the item until its skill reaches a level: "Skill
+level 73 with Rune Lanterns". The last step runs "until the skill reaches level 73", and its
+materials are planned for the XP still to go, as one try gives it now (your bonuses counted).
+The XP is counted from where the queue's earlier steps for that skill take it, so you can plan
+Rune Lanterns to 73 and then Dawnsteel Lanterns to 99: the second plan starts at 73. A recipe
+those earlier steps unlock (Maple Logs at Firemaking 45) can be planned after them too.
+Woodcutting and Mining (XP per tree cut or rock broken), Firemaking, Thieving (XP when a steal
+ends the target: every steal that succeeds, once a heist for a target with stages), Fishing (XP
+for every catch, junk too), Agility (XP per lap of the chosen path) and Hunting (XP per catch,
+more the higher the animal's journal level; the traps and bait for the tries that fail are
+planned too) are counted the same way. These follow the game's own code, also for times: a
+hunt's surveys, tracking steps and trap tries, a heist's skipped stages, each Agility obstacle
+tried again until it is passed, and Herblore's ten bottles a batch.
+Logs can be burnt to a level or for a Firemaking task: pick the log ("Skill level 45 with Teak
+Log", or "Mastery task" and the burn task); the plan chops what the bank lacks and burns until
+Firemaking gets there. Under "made with" the fire comes first when the way the log is got gives
+no XP the plan can tell.
+"add as" (under the item) says how the plan goes into the queue: as its steps (the default), as
+a saved queue, or in batches.
+"a saved queue" is a reusable top-up: "Own in total 50 Lobster Sandwiches" is saved as the queue
+"Plan: 50 Lobster Sandwiches", and the queue gets one step that runs it once, only if the bank
+holds fewer than 50. Its material steps recheck what is missing each run, and an item that can be
+equipped (food, gear, a toolbelt item) gets an Equip step at the end (food goes in Combat's food
+box). Add more "Run saved queue" steps for it anywhere, a fight loop for instance, without
+planning again.
+"batches of N" makes the plan a batch at a time, so a long chain never
+gathers far ahead of what its last step uses, and a queue stopped early has finished items to
+show. One batch (every material topped up to what N need, then "make N more") is kept as a
+saved queue of its own, "Plan: Rune Lanterns (batches of 50)", and the queue gets one step:
+"Run saved queue: ..., then come back", repeated until the plan's goal is reached (the bank
+holds the number, the skill reaches its level, the mastery task is complete). The batch's last
+step also stops at that goal, so the last batch does not overshoot; each batch uses what the
+one before left over. "then sell them" sells after the whole run (on the Sacrificial Anvil or
+Astral Offerings it stays in the batch, and the batches run as many times as the number needs).
+To change a batch, load its saved queue under "Saved queues", or remove the step and plan
+again. Burning logs to a level or for a task works in batches too (chop 50, burn 50, again).
+Not with a plain "Use up" or "doubles don't count".
+"made with" (under the item) picks how the item itself is got: the animal, recipe, tree, chest or
+monster to fight (Wild Cow, Magic Cow or Small Survey Findings for Raw Beef). The first one in the
+list is the way the planner would take by itself. Its materials still take the best way. It only
+shows when there is more than one way, and not for a mastery task (made the way the task counts).
+"Use up" (the fourth choice) plans using up a number of an item: "Use up 10,000 Oak Logs" burns
+them. "used by" (in place of "made with") picks what uses it (Firemaking, a recipe...). The steps
+before it get what the bank lacks of the item (cut the trees) and of the action's other
+materials, and the last step runs until it has used up that many.
+The planner knows what trees and rocks give now and then (Sticks from a Flax Bush, gems), what
+burning gives (Ash, Charcoal), what fishing spots give besides fish (specials, junk), what a
+successful steal drops, what an Agility lap gives (also an obstacle's reward: only the commonest
+of an obstacle's rewards can come out, and it is lost when an obstacle before it fails), what a hunt's rare species drops, what
+monsters drop and what a dungeon gives for a clear (Hobgolbin Chests from the Hobgolbin Camp).
+A fight or a chest is only planned by itself for the item itself, or for a chest (they come from
+fights and dungeons only): no fight is started for some bones, and no hunt for chests full of
+sticks. To get a material another way, click its step in the plan (or its "Bring yourself" line;
+a row that can be changed ends in "(N ways: click to change)"):
+the list shows every way to get it, the one in use ticked. Pick one and the plan is worked out
+again; the step shows "*". "the plan's own choice" puts it back. A new item clears the picks.
+A material that a step before it already uses (snares for a hunt whose finds hold the sticks for
+the snares) shows as "Have it in the bank first": the plan goes round there, so that many have
+to be in the bank when the queue starts.
+Hunting: the trap the animal uses is planned, and so is its bait when the animal is set to use
+bait on the Hunting page (one per try). The seeds and other things a bird drops can be planned
+too. A hunt also brings back survey finds (Small Survey Findings...): when they can hold
+something the plan needs, the plan opens them right after the hunt ("Open: Small Survey
+Findings, if there are any inside"). The plan does not count on what comes out. The same goes
+for other things a step brings back that open (bird nests from trees, geodes, a boss's chest).
+Times in the plan are for the average number of tries; the steps themselves stop on the bank.
+"doubles don't count" (with "Make" only) counts the item in times its recipe is done instead of
+items in the bank: "Make 10" then smiths 10 times, and what doubling adds comes on top. Unticked,
+the step ends once 10 more are in the bank, doubles included. Its materials are planned for every
+time, with no credit for doubling.
+"recheck materials when each step starts" (under the item, ticked by default): each material
+step works its number out again when its turn comes, from what the item still lacks then (for a
+mastery task: what the task still counts), so it stays right when the bank changes before the
+steps run: you make some by hand, an earlier step or another plan uses the same material, or
+the plan waits behind other steps. Untick it and each material step's number is worked out once,
+when you add the plan, from the bank as it was then, and stays. Example: a plan for 100 Bird Catchers. By the time the log
+step starts you hold 99 catchers and 1 Oak Log; unticked it still chops up to 100 logs, ticked it
+sees that 1 catcher is missing, which the log covers, and ends at once ("done: the plan needs no
+more"). Such steps name their plan, and the number of the step that finishes it, after their
+goal in the list ("(rechecked for step 14: Thornback Camo Body to level 30)"); the number
+follows when steps are moved. The item's
+own step keeps the number you asked for. A step that has started keeps its number, and while the
+game is closed the steps keep the numbers they had. Editing such a step shows a "recheck when it
+starts" box next to Cancel: untick it and the step keeps the number you set, as an ordinary one.
+Not with "doubles don't count". With "full round of materials (for loops)" it works round by
+round: each material step makes only what that round still lacks for the plan ("Own in total": up
+to the number; "Make": that many more), so for Penril Herb Seeds the flax step counts the string
+the bank already holds.
 
 
 SIDE BY SIDE (WITH THE MULTITASK MOD)
@@ -266,6 +378,10 @@ A fight, Thieving and Agility each eat from their own food box. Two things work 
     food its skill has chosen is gone from the bank. It follows whatever food the box holds
     when the step runs, so an Equip step before it can change the food and the goal still
     fits. With no food chosen, or none left, the step ends at once and says so.
+    A new Combat, Thieving or Agility step (by hand or from a plan) gets "or until the food
+    runs out" by itself, so it never goes on with nothing to eat (no food chosen counts as
+    none: put an Equip step for food before it, also in a loop). Take that row away (or untick
+    "or") if you want the step to go on without food.
 Example (start over at the end ON): Cooking: Shrimp, make 200 more -> Equip: Shrimp for
 Thieving -> Thieving: Bandit Chief until the food runs out -> again.
 
@@ -306,6 +422,47 @@ Example (start over at the end ON): Equip: Rabbit Oven Mitts -> Cooking: Shrimp 
 Rabbit Oven Mitts is left in the toolbelt -> again. Each round puts in what the bank has, so
 the mitts are always in use. Once the bank has none left, a round has nothing to do and the
 queue ends. Tick "or" and add "a toolbelt item runs out" for a potion to watch both.
+
+
+OPEN FROM THE BANK
+------------------
+Choose "Open from the bank" at the end of the skill list, pick the chest, bag or other item to
+open and how many to keep (0 opens all of them). For example, in a loop: hunt Greentail Birds,
+then open Small Survey Findings for the seeds inside.
+  - Like a sale it waits until the steps before it are finished, and nothing after it starts
+    before it is done.
+  - It opens through the game's own code, as the bank's Open button does. A stack you have
+    locked in the bank is never opened, and an item you may not open yet is skipped. When the
+    bank has no room for what comes out, the game stops opening and the step says so.
+  - With nothing to open, the step simply ends.
+
+
+RUN A SAVED QUEUE, THEN COME BACK
+---------------------------------
+Choose "Run a saved queue, then come back" at the end of the skill list and pick one of your
+saved queues. When every step before it is over, that queue runs from its first step; when it
+ends, the queue comes back to the step after this one. This is how to make:
+  - Groups of steps that skip together: save "Iron daggers" (mine, smelt, smith) as a queue of
+    its own, and give the step that runs it "only if the bank holds fewer than 10 Iron Daggers".
+    When there are enough, none of the three is done.
+  - Loops of a few steps: its goal says how often the called queue runs. "until it stops by
+    itself" runs it once; "this many times", "for this many minutes", "until I own N",
+    "until only N are left" or "until a skill reaches a level" run it again and again until
+    the goal is reached, looked at each time it ends. The rest of the queue does not have to
+    start over for that.
+  - Queues used inside other queues: the same "Iron daggers" queue can be run from any number
+    of queues, and a called queue can run another one (up to 5 deep). A queue cannot run
+    itself, or a queue that is already waiting for it to come back.
+  - The called queue's own "start over" and its own stop work as usual: a queue that starts
+    over only comes back when its own stop is reached. Any called queue comes back when a
+    round of it does nothing at all, so it never goes round for nothing. The calling queue's
+    own stop is not looked at while the called queue runs.
+  - The list shows the called queue while it runs. A line above the list says which queue it
+    runs for, which round it is in, and after which step that queue goes on. Changes made to the called queue meanwhile are not kept unless you
+    save it. Loading another queue, "Remove all" or emptying the queue forgets where to come
+    back to.
+  - Pausing, closing the game and the time you were away all carry on inside the called queue,
+    and it still comes back afterwards.
 
 
 GO TO A SAVED QUEUE
@@ -498,16 +655,20 @@ Press "Saved queues" at the top of the window.
     "when a round is over", AQ4:...; with a step of three or four goals, AQ5:...; with a
     toolbelt item or "a toolbelt item runs out", AQ6:...; with an Agility technique as a level
     goal, AQ7:...; with a step's "only if", AQ8:...; with "below", "fewer than" or two items
-    compared in it, AQ9:...; with a bait for Fishing, AQ10:...). Paste it in a chat. A
-    version older than 0.10 cannot read an AQ2 code, one older than 0.12 an AQ3 code, one
-    older than 0.13 an AQ4 code, one older than 0.15 an AQ5 code, one older than 0.17 an AQ6
-    code, one older than 0.18 an AQ7 code, one older than 0.19 an AQ8 code, one older than
-    0.20 an AQ9 code and one older than 0.21 an AQ10 code: it
+    compared in it, AQ9:...; with a bait for Fishing, AQ10:...; with an Open step, a "Run a
+    saved queue, then come back" step or plan steps that recheck their number, AQ11:...).
+    Paste it in a chat. A version older than 0.10 cannot read an AQ2 code, one older than 0.12
+    an AQ3 code, one older than 0.13 an AQ4 code, one older than 0.15 an AQ5 code, one older
+    than 0.17 an AQ6 code, one older than 0.18 an AQ7 code, one older than 0.19 an AQ8 code,
+    one older than 0.20 an AQ9 code, one older than 0.21 an AQ10 code and one older than 0.22
+    an AQ11 code: it
     refuses it instead of running the queue without those parts. A code made by a newer version
     than yours says so: update the mod to read it.
   - To use somebody's code: paste it into the box and press Import, then Load it.
     A code only holds names and numbers. Steps for things your game does not have are
-    skipped, and so are steps you have not unlocked yet.
+    skipped, and so are steps you have not unlocked yet. A "Run saved queue" step only holds
+    the saved queue's name, not its steps (a plan in batches too): share that queue as well.
+    A plan's material steps that recheck their number (the default) make the code AQ11.
 
 
 LANGUAGES
@@ -556,7 +717,7 @@ GOOD TO KNOW
     - With "start over at the end" ON, prefer "make this many more" / "this many times" /
       "minutes" for steps that should take turns. "I own this many" is reached once, and a
       round in which every step was already reached ends the queue. (A plan made with
-      "every material" works round after round: see PLAN AN ITEM.)
+      "full round of materials (for loops)" works round after round: see PLAN AN ITEM.)
 - It never bypasses the game's requirements. A step you are not allowed to do yet, or have
   no materials for, is marked "skipped" and the next one starts. Since 0.21.0 that includes every
   lock of the skill's own page: a recipe in a tab you have not unlocked (the Astral jewellery
@@ -587,6 +748,16 @@ GOOD TO KNOW
   the step says why too.
 - With "start over at the end" on, a step that waits for its turn in the next round shows how
   it ended the last time ("last time: done: out of runes"), until it starts again.
+- A level goal shows about how many more actions the step needs when the step trains that
+  skill ("Firemaking level 36 / 45, about 640 more"), from the XP one action gives now.
+- A step that has not started yet shows in the State column what it would find now:
+  "now 291 / 637", "nothing to do now: 1,541 / 335", or "would not be taken now: only if the
+  bank holds fewer than 20 Penril Herb Seeds (now 25)".
+- "Equipped and toolbelt items count as in the bank" (a box in the queue window, on by
+  default): "until the bank holds", "only if the bank holds" and the queue's stop then also
+  count what your character wears and what the toolbelts hold. A loop "get 5 Lockpicks only
+  if the bank holds none, equip them, open a chest" then gets no more while the last ones are
+  still equipped. Untick it to count only the bank. The planner counts only the bank.
 - With the Multitask mod and a free slot, what you keep running yourself (a fight next to
   the queue's smithing) goes on while the queue moves from one step to the next; it is no
   longer stopped and started again from the beginning.
@@ -615,6 +786,9 @@ Several steps at once, dragging, copy and paste, "Save selected", the skill pict
 left, the material warning and "then equip it" (0.21.0) were asked for by boboteatea on Nexus,
 Lizlet found the Astral ring that the queue should not have made, and MrTimcakes asked for the
 fishing bait. Thank you!
+Running a saved queue and coming back, plans to a mastery task, "doubles don't count", materials
+that are rechecked when each step starts, the Open step and the planner's chests, survey finds, bait and
+"made with" (0.22.0) were asked for by Drakorex on Discord too.
 
 
 UNINSTALL
