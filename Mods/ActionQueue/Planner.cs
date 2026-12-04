@@ -727,6 +727,22 @@ public static class Planner
         return Mastery.For(m.Entity.Id, refs).Any(t => !t.Done && Mastery.Rank(t, refs) is 1 or 2 && t.Counter != null && t.Size > 0);
     }
 
+    /// <summary>
+    /// How many more times a mastery task counts (0.22.0): its size less its progress and less what the queue's steps
+    /// not done yet will still add to it (a step brewing a potion the task counts). True, with the reason in the
+    /// result, when there is nothing left to plan.
+    /// </summary>
+    static bool TaskTimes(Game game, Mastery.Task task, IEnumerable<Step>? queued, PlanResult result)
+    {
+        double progress = task.Counter?.CurrentProgress ?? 0, ahead = task.Done ? 0 : Queue.TaskAhead(game, queued ?? Queue.Steps, task);
+        result.Times = (long)Math.Ceiling(task.Size - Math.Min(progress + ahead, task.Size) - 1e-9);
+        if (result.Times > 0) return false;
+        result.Problem = task.Done || progress >= task.Size
+            ? Lang.F("planner.task_complete", "The mastery task \"{task}\" is already complete.", ("task", task.Text))
+            : Lang.F("planner.task_done_by_queue", "The steps already in the queue complete the mastery task \"{task}\".", ("task", task.Text));
+        return true;
+    }
+
     public static List<Mastery.Task> TasksFor(Game game, Item item) =>
         (Makers(game).GetValueOrDefault(item) ?? new()).Where(m => !m.Hidden && !m.OnlyAsked)
             .Concat(UsersOf(game, item).Where(m => m.Action is FiremakingActionComponent))   // (burning it, 0.22.0)
@@ -750,7 +766,7 @@ public static class Planner
     public static List<Maker> UsersOf(Game game, Item item) => UsersOf(Makers(game), item);
 
     /// <summary>What a maker offers for matching tasks: its target's, and the item it makes ("Gain 850 Mithril Arrows").</summary>
-    static Mastery.StepRefs RefsOf(Maker m)
+    internal static Mastery.StepRefs RefsOf(Maker m)
     {
         Mastery.StepRefs refs = Mastery.RefsFor(m.Action, m.Target);
         refs.Direct.Add(m.Product.Id);
@@ -969,9 +985,7 @@ public static class Planner
             // counts the items ("Gain 850 Mithril Arrows") is that many items more, doubling included.
             more = false;
             result.More = false;
-            double progress = task.Counter?.CurrentProgress ?? 0;
-            result.Times = (long)Math.Ceiling(task.Size - Math.Min(progress, task.Size) - 1e-9);
-            if (task.Done || result.Times <= 0) { result.Problem = Lang.F("planner.task_complete", "The mastery task \"{task}\" is already complete.", ("task", task.Text)); return result; }
+            if (TaskTimes(game, task, queued, result)) return result;
             // (an unlocked recipe the task counts before a locked one)
             Maker? counted = makers.GetValueOrDefault(item)?.Where(m => !m.Hidden && !m.OnlyAsked && Mastery.Rank(task, RefsOf(m)) is 1 or 2)
                 .OrderBy(m => Problem(m, problems) == "" ? 0 : 1).FirstOrDefault();
@@ -1011,9 +1025,7 @@ public static class Planner
                 }
                 else
                 {
-                    double progress = task!.Counter?.CurrentProgress ?? 0;
-                    result.Times = (long)Math.Ceiling(task.Size - Math.Min(progress, task.Size) - 1e-9);
-                    if (task.Done || result.Times <= 0) { result.Problem = Lang.F("planner.task_complete", "The mastery task \"{task}\" is already complete.", ("task", task.Text)); return result; }
+                    if (TaskTimes(game, task!, queued, result)) return result;
                 }
                 uses = result.Times;
                 result.Asked = result.Own = own = uses * Math.Max(1, per);

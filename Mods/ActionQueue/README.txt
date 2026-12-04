@@ -195,6 +195,8 @@ go (500 minus what the task shows now), with no credit for doubling. A task that
 made ("Gain 850 Mithril Arrows", "Brew 15,000 Potency 1 Combat Potions": a brew makes 16) is
 planned for that many items, doubling included. The steps before it (ores, bars) are planned as
 usual.
+What the queue's steps not done yet will still add to the task (a step brewing another potion
+the task counts) is taken off first, so the plan only covers the rest.
 The same list also holds unlock checkpoints: a locked recipe that needs so many of the item
 gained first ("Unlock Astrology Potion P1-B: gain 750 Astrology Potion P1-A", shown with 568 /
 750). Picking one plans "make N more" for what is still to gain, with its materials.

@@ -178,6 +178,30 @@ public static partial class Queue
 
     static List<Item> MakesOf(Step step) => s_makes.GetValueOrDefault(step.Entity + "|" + step.TargetId) ?? new List<Item>();
 
+    /// <summary>
+    /// What the steps not done yet will still add to a mastery task (0.22.0): the actions (or, for a task that counts
+    /// items, the items) of each step whose recipe the task counts, where that can be told. A step that runs until
+    /// this very task is complete is the plan's own and adds nothing here.
+    /// </summary>
+    internal static double TaskAhead(Game game, IEnumerable<Step> steps, Mastery.Task task)
+    {
+        double sum = 0;
+        foreach (Step step in steps)
+        {
+            if (step.Run == RunState.Done || step.IsInstant || step.Until == Until.Mastery && step.Subject == task.Id) continue;
+            try
+            {
+                if (MakerFor(game, step) is not { } m) continue;
+                Mastery.StepRefs refs = Planner.RefsOf(m);
+                if (!Mastery.For(m.Entity.Id, refs).Any(t => t.Id == task.Id && Mastery.Rank(t, refs) is 1 or 2)) continue;
+                if (Left(game, step) is not { } rest || rest <= 0 || ActionsFor(game, step, step, m, rest) is not { } n) continue;
+                sum += task.CountsItems ? n * m.PerAction : n;
+            }
+            catch (Exception) { }
+        }
+        return sum;
+    }
+
     /// <summary>XP per action of a step's action, read through the planner (bonuses as they are now) and kept 10 seconds.</summary>
     static readonly Dictionary<string, (double Xp, long At)> s_xpPerAction = new();
 
