@@ -1,4 +1,4 @@
-Action Queue 0.20.0  -  a mod for Melvor Idle 2
+Action Queue 0.21.0  -  a mod for Melvor Idle 2
 ==============================================
 
 Chains actions: do one thing until a goal is reached, then start the next. For example:
@@ -7,7 +7,7 @@ Works with 16 skills including combat, dungeons and slayer tasks. Not a cheat.
 It also plans for you ("I want 100 Steel Platebodies" -> the steps), keeps several queues
 under a name, and turns a queue into a short code you can share.
 
-Tested with game version 0.11.7 (the update of 25 November 2026) and Melvor Mod Loader 0.1.3.
+Tested with game version 0.11.8 (the update of 2 December 2026) and Melvor Mod Loader 0.1.3.
 
 
 REQUIRES
@@ -69,6 +69,12 @@ columns' widths; a double-click on one puts the normal widths back. All of it is
   2c. Tick "only if" to take the step only when something holds as its turn comes: a skill
      is at least (or below) a level, the bank holds at least (or fewer than) a number of an
      item, or the bank holds fewer of one item than of another (see ONLY IF).
+  2d. For a recipe that makes something to put on (arrows, bolts, javelins), to put in a
+     toolbelt (potions, oven mitts) or fishing bait, a box "then equip it" (or "then put it in
+     the Mining toolbelt", or "then use it as Fishing bait") shows under the form. Ticked, Add
+     step also adds an Equip step for it right after. That step puts on all of them the bank
+     holds, or makes the bait the one Fishing uses; gear waits for the game to be open, the
+     toolbelt and the bait do not (see EQUIP and BAIT).
   3. "Add step". Repeat for the next steps, then "Start the queue".
   A step can also sell, equip, or go on with a saved queue: choose "Sell from the bank",
   "Equip" or "Go to a saved queue" at the end of the skill list (see SELLING, EQUIP and
@@ -78,6 +84,18 @@ The list's Time column shows how long a running step has been at it, and how lon
 one took. Only the time a step really runs counts, not the time it waits for materials or a
 free slot; after a pause it carries on from where it was. With "start over at the end" on, a
 step that waits for its turn in the next round shows last round's time in brackets.
+The Time column also says about how long a step still needs: "~12m" before it starts and
+"0:42 · ~12m" while it runs. While it runs the number comes from the pace the step has kept so
+far; before that from the recipe's own time at your current speed. A step whose time cannot be
+told honestly (a fight, a hunt, a level, a mastery task, one that stops by itself) shows none.
+A step that may run short of a material says so in its State column before its turn: "may run
+short of Iron Ore: ~200 needed, ~100 by then". It is counted from what the bank holds now and
+what the steps before it make and use this round, with your preservation chance. Only what can
+be counted is judged: after a step with no plain end, a fight or thieving, another lane's work,
+an equip or a "go to", the items involved are left alone. Luck can still go either way, so no
+warning does not promise there is enough. It is only a warning: the step still runs and ends
+as always when the materials are gone. "~12m" in the Time column is the time left, not the
+total; a step with an "or" goal shows none (another goal may end it sooner).
 Steps can be moved up and down at any time, also while the queue runs: a running step
 is not interrupted, and the new order decides what comes next.
 To change a step, select it and press "Edit": the step is shown in the form above. Change
@@ -92,6 +110,14 @@ lane jumps; the other lanes go on. A queue that is not running is started from t
 not taken. A step that runs or waits stays. With "Start over at the end" on, a finished step
 only waits for the next round, so it stays (with lanes, the lanes that run once are cleared).
 Like "Remove", it changes the list on screen; a saved queue keeps its steps until you save it.
+Several steps at once: Ctrl+click (or Shift+click) selects more than one step. Drag them to
+move them: a line shows where they go between two steps, and on a lane's heading they go to
+the end of that lane. A running step keeps running wherever it goes. Remove, Move up, Move
+down and the lane button work on all the selected steps; Edit and "Run from here" on one.
+Right-click a step for Copy, "Paste after the selection", Duplicate (also Ctrl+C, Ctrl+V and
+Ctrl+D while the list has the focus), "Save selected as a queue..." and Remove. Pasted steps go
+right after the last selected step, in its lane. Each row shows its skill's picture (a sale or
+an equip shows the item's).
 
 
 THE GAME'S OWN BUTTONS
@@ -221,6 +247,7 @@ Choose "Equip" at the end of the skill list, then what to put on:
   - At the end of the list is the food. Pick one and, next to it, the skill that eats it
     (a fight, Thieving, Agility): the step makes it that skill's food, as the skill's own food
     box does (see FOOD).
+  - After the food comes the fishing bait: the step makes it the bait Fishing uses (see BAIT).
   - With the One Style mod: its Magic, Rare and Unique items work in Equip, Sell and item
     goals. The lists show the ones you own (in the bank or worn), in their rarity colour,
     with their affixes when you point at them. A step for one you have since sold is
@@ -241,6 +268,19 @@ A fight, Thieving and Agility each eat from their own food box. Two things work 
     fits. With no food chosen, or none left, the step ends at once and says so.
 Example (start over at the end ON): Cooking: Shrimp, make 200 more -> Equip: Shrimp for
 Thieving -> Thieving: Bandit Chief until the food runs out -> again.
+
+
+BAIT
+----
+Fishing uses up the bait chosen in its bait box, one for each catch (unless your preservation
+keeps it). Equip, then a bait from the "Fishing bait" group at the end of the list: the step
+makes it the bait Fishing uses, as the bait box does. This also works while the game is
+closed. No bait of that kind in the bank skips the step; a bait that is chosen already simply
+ends it. For a Cooking recipe that makes bait, "then use it as Fishing bait" under the form
+adds this step right after the recipe step. "Use up N" on a Fishing step counts the bait it
+used (one its preservation kept is not counted).
+Example (start over at the end ON): Cooking: Basic Bait, make 200 more -> Equip: Basic Bait
+as Fishing bait -> Fishing until 200 Basic Bait are used up -> again.
 
 
 TOOLBELT
@@ -443,6 +483,9 @@ SAVED QUEUES AND SHARE CODES
 ----------------------------
 Press "Saved queues" at the top of the window.
   - Type a name and press Save: the queue below is kept under that name.
+  - "Save selected" next to it keeps only the steps selected in the list, as a queue of its
+    own. The queue below keeps its name and all its steps. Steps of one lane become one list
+    that starts over as that lane did; the queue's own stop is not taken along.
   - Select a saved queue and press Load (or double-click it) to put it in place of the
     queue below. The list at the very top of the window does the same in one click.
   - A queue that is running keeps running when you switch: it goes on from the first step
@@ -455,10 +498,11 @@ Press "Saved queues" at the top of the window.
     "when a round is over", AQ4:...; with a step of three or four goals, AQ5:...; with a
     toolbelt item or "a toolbelt item runs out", AQ6:...; with an Agility technique as a level
     goal, AQ7:...; with a step's "only if", AQ8:...; with "below", "fewer than" or two items
-    compared in it, AQ9:...). Paste it in a chat. A version older
-    than 0.10 cannot read an AQ2 code, one older than 0.12 an AQ3 code, one older than 0.13 an
-    AQ4 code, one older than 0.15 an AQ5 code, one older than 0.17 an AQ6 code, one older
-    than 0.18 an AQ7 code, one older than 0.19 an AQ8 code and one older than 0.20 an AQ9 code: it
+    compared in it, AQ9:...; with a bait for Fishing, AQ10:...). Paste it in a chat. A
+    version older than 0.10 cannot read an AQ2 code, one older than 0.12 an AQ3 code, one
+    older than 0.13 an AQ4 code, one older than 0.15 an AQ5 code, one older than 0.17 an AQ6
+    code, one older than 0.18 an AQ7 code, one older than 0.19 an AQ8 code, one older than
+    0.20 an AQ9 code and one older than 0.21 an AQ10 code: it
     refuses it instead of running the queue without those parts. A code made by a newer version
     than yours says so: update the mod to read it.
   - To use somebody's code: paste it into the box and press Import, then Load it.
@@ -497,8 +541,9 @@ GOOD TO KNOW
   the game, fights wait for the game to be open again, as before.
   Good to know about that time:
     - Gear and food are still only changed while the game is open: an equip step waits for
-      that, and the steps after it wait with it. Toolbelt items are the exception (since
-      0.17.0): an Equip step puts a potion or oven mitts in while the game is closed too.
+      that, and the steps after it wait with it. Toolbelt items (since 0.17.0) and fishing
+      bait (since 0.21.0) are the exceptions: an Equip step puts a potion or oven mitts in, or
+      changes the bait, while the game is closed too.
     - If your character dies in a fight while the game is closed, the queue pauses, as it does
       while the game is open.
     - A paused fight (a boss that waits for you, or the game's pause button) stays paused
@@ -513,7 +558,11 @@ GOOD TO KNOW
       round in which every step was already reached ends the queue. (A plan made with
       "every material" works round after round: see PLAN AN ITEM.)
 - It never bypasses the game's requirements. A step you are not allowed to do yet, or have
-  no materials for, is marked "skipped" and the next one starts.
+  no materials for, is marked "skipped" and the next one starts. Since 0.21.0 that includes every
+  lock of the skill's own page: a recipe in a tab you have not unlocked (the Astral jewellery
+  needs an Astrology node), a fishing spot, course or thieving target in a locked area, a potion
+  group. The lists show such targets dimmed with what they need, a step for one is skipped
+  with that reason, and nothing else is ever made in its place.
 - If you start something else by hand, the queue pauses instead of fighting you. With the
   Multitask mod and a free slot it does not: a fight (or anything in another skill) you start by
   hand runs beside the queue, also again after your character died, and the queue goes on.
@@ -562,6 +611,10 @@ round is over, the bigger window and the column widths came from madmousepad (lm
 GitHub), who made them for their own game and shared them. Thank you!
 "Remove finished", the "only if" that compares two items and the plan steps that skip together
 (0.20.0) were asked for by Drakorex on Discord. Thank you!
+Several steps at once, dragging, copy and paste, "Save selected", the skill pictures, the time
+left, the material warning and "then equip it" (0.21.0) were asked for by boboteatea on Nexus,
+Lizlet found the Astral ring that the queue should not have made, and MrTimcakes asked for the
+fishing bait. Thank you!
 
 
 UNINSTALL

@@ -46,6 +46,8 @@ public sealed class Maker
     /// A plan never uses it; it is still known, so a step already in the queue can be followed.
     /// </summary>
     public bool Hidden;
+    /// <summary>The chance that an action keeps its materials (0..1), with the character's current bonuses (0.21.0).</summary>
+    public double Preservation;
 
     public string Name => $"{Entity.DisplayName.Text}: {Target.Name}";
 }
@@ -205,12 +207,14 @@ public static class Planner
             double works = Math.Clamp(success(active), 0, 1);
             double seconds = timeKnown ? stats.Interval.Value * Math.Max(1, steps(active)) / 1000.0 : 0;
             double best = products.Max(p => p.Chance);
+            double preserved = 0;
+            try { double v = stats.PreservationChance.Total.Value; preserved = Math.Clamp(v > 1 ? v / 100 : v, 0, 0.95); } catch (Exception) { }
             foreach ((Item item, double quantity, double chance) in products)
                 list.Add(new Maker
                 {
                     Entity = entity, Action = c, Target = new Target(recipe.Id, recipe.DisplayName.Text), Product = item,
                     PerAction = quantity * chance * works, Costs = costs, Money = money, Seconds = seconds,
-                    Certain = chance >= 1 && works >= 1, Main = chance >= best,
+                    Certain = chance >= 1 && works >= 1, Main = chance >= best, Preservation = preserved,
                 });
         }
     }

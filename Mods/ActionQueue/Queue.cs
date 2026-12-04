@@ -176,6 +176,12 @@ public sealed class Step : IGoal
     /// </summary>
     public const string ToolbeltStack = "toolbelt", ToolbeltOne = "tool";
     [JsonIgnore] public bool IsToolbelt => IsEquip && Subject is ToolbeltStack or ToolbeltOne && !TargetId.StartsWith(LoadoutPrefix, StringComparison.Ordinal);
+    /// <summary>
+    /// An Equip step that chooses the bait a skill fishes with (0.21.0, asked for on Nexus): TargetId is the bait,
+    /// Subject <see cref="BaitSubject"/>, Extra the skill whose bait box it goes in (Fishing), SubjectName that skill's name.
+    /// </summary>
+    public const string BaitSubject = "bait";
+    [JsonIgnore] public bool IsBait => IsEquip && Subject == BaitSubject && !TargetId.StartsWith(LoadoutPrefix, StringComparison.Ordinal);
     /// <summary>A step that is not an action: it takes no place, is over at once, and waits for the steps before it.</summary>
     [JsonIgnore] public bool IsInstant => IsSell || IsEquip || IsSwitch;
 
@@ -215,6 +221,7 @@ public sealed class Step : IGoal
     [JsonIgnore] string GoalAlone => IsSell ? (Amount <= 0 ? Lang.T("goal.sell_all", "sell all of them") : Lang.F("goal.sell_all_but", "sell all but {amount:N0}", ("amount", Amount)))
         : IsSwitch ? GoOnText()
         : IsFood ? Lang.F("goal.as_food_for", "as the food for {skill}", ("skill", SubjectName != "" ? SubjectName : Extra))
+        : IsBait ? Lang.F("goal.as_bait_for", "as {skill} bait", ("skill", SubjectName != "" ? SubjectName : Extra))
         : IsToolbelt ? (Subject == ToolbeltOne ? Lang.F("goal.toolbelt_one", "put it in the {skill} toolbelt", ("skill", SubjectName != "" ? SubjectName : Extra))
                      : Amount <= 0 ? Lang.F("goal.toolbelt_all", "put all of them in the {skill} toolbelt", ("skill", SubjectName != "" ? SubjectName : Extra))
                      : Lang.F("goal.toolbelt_keep", "put them in the {skill} toolbelt, keep {amount:N0} in the bank", ("skill", SubjectName != "" ? SubjectName : Extra), ("amount", Amount)))
@@ -285,7 +292,7 @@ public sealed class Preset
 /// earlier step makes waits for it instead of being skipped, and "until I own N" counts what was gathered,
 /// not what happens to lie in the bank after another step has used some of it.
 /// </summary>
-public static class Queue
+public static partial class Queue
 {
     sealed class Saved
     {
@@ -1571,6 +1578,12 @@ public static class Queue
                     continue;
                 }
                 if (Goals(step).Any(g => g.Until == Until.FoodRunsOut) && FoodSlot(s_game, step.Entity) == null) continue;
+                // bait for a skill (0.21.0): the bait, and a skill of this game that fishes with it
+                if (step.IsBait)
+                {
+                    if (ItemOf(s_game, step.TargetId) is { } bait && BaitSlot(s_game, step.Extra) is { } box && box.BaitItems.Contains(bait)) known++;
+                    continue;
+                }
                 // toolbelt (0.17.0): an item a toolbelt of this game has a slot for (for the Equip step and for the goal)
                 if (step.IsToolbelt) { if (ItemOf(s_game, step.TargetId) is { } tool && ToolbeltFor(s_game, tool, step.Extra) != null) known++; continue; }
                 // (only the step's own goal: an "or" goal for such an item is left out and the step runs to its other goals)
@@ -2522,6 +2535,8 @@ public static class Queue
         if (!TakeIf(game, step)) return;   // (0.19.0: before the offline wait, so an unmet one is not taken offline too)
         // The toolbelt (0.17.0) is filled while the game is closed too (see ToolbeltOffline).
         if (step.IsToolbelt && (Targets.OnMainThread || ToolbeltOffline)) { EquipToolbelt(game, step); return; }
+        // Bait (0.21.0) too: the bait box is plain game state, and the game itself changes its bonuses while closed.
+        if (step.IsBait) { EquipBait(game, step); return; }
         // Gear (and a loadout's food, prayers and spells) is only changed while the game is open (fights go on offline
         // since 0.16.0; gear changes were never tried there).
         if (!Targets.OnMainThread)
@@ -2621,6 +2636,50 @@ public static class Queue
         bool selected = slot.SelectedFood?.Item == item;
         if (selected) { step.Ran = true; s_ranThisRound = true; s_laneRan.Add(LaneOf(step)); }
         if (selected) End(step, StepStatus.Done, Lang.F("queue.done_now_eats_bank", "done: {skill} now eats {name} ({have:N0} in the bank)", ("skill", skill), ("name", name), ("have", have)));
+        else End(step, StepStatus.Skipped, Lang.F("queue.skipped_game_did_not_give", "skipped: the game did not give {skill} the {name}", ("skill", skill), ("name", name)));
+    }
+
+    // ---------------------------------------------------------------- bait (0.21.0, asked for on Nexus)
+
+    /// <summary>The bait box of a skill (Fishing): the bait the game uses up from the bank while that skill runs (null: none).</summary>
+    public static GamesByMalcs.Melvor2.Entities.Fishing.FishingBaitComponent? BaitSlot(Game game, string entityId)
+    {
+        try { return game.Entities.TryGetObjectById(entityId, out GameEntity? e) && e != null ? e.Components.Values.OfType<GamesByMalcs.Melvor2.Entities.Fishing.FishingBaitComponent>().FirstOrDefault() : null; }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>The skills that fish with bait (each has its own bait box), by entity id: (entity id, name).</summary>
+    public static List<(string Id, string Name)> BaitSkills(Game game)
+    {
+        try
+        {
+            return game.Entities.GetAllObjects()
+                .Where(e => e.Components.Values.OfType<GamesByMalcs.Melvor2.Entities.Fishing.FishingBaitComponent>().Any())
+                .Select(e => (e.Id, e.DisplayName.Text)).ToList();
+        }
+        catch (Exception) { return new(); }
+    }
+
+    /// <summary>
+    /// An Equip step for bait: once what comes before it is over, makes this bait the one the step's skill fishes with,
+    /// as the skill's own bait box does. Also while the game works out the time it was closed: the bait box is plain
+    /// game state (the game itself changes its bonuses there when the bait runs out or comes back), and the game's
+    /// bait box on screen unhooks before that time and is painted again after it.
+    /// </summary>
+    static void EquipBait(Game game, Step step)
+    {
+        if (ItemOf(game, step.TargetId) is not { } item) { End(step, StepStatus.Skipped, NoItem(step.TargetId)); return; }
+        string name = item.DisplayName.GetPluralText(2), skill = step.SubjectName != "" ? step.SubjectName : step.Extra;
+        if (!item.Capabilities.TryGet<FishingBaitCapability>(out _)) { End(step, StepStatus.Skipped, Lang.F("queue.skipped_not_bait", "skipped: {name} are not bait", ("name", name))); return; }
+        if (BaitSlot(game, step.Extra) is not { } slot || !slot.BaitItems.Contains(item)) { End(step, StepStatus.Skipped, Lang.F("queue.skipped_uses_no_bait_game", "skipped: {skill} uses no such bait in this game", ("skill", skill))); return; }
+        int have = slot.Inventory.GetQuantity(item);
+        // (none in the bank first: the game keeps a bait chosen after the last one is used, and "done" would hide that)
+        if (have <= 0) { End(step, StepStatus.Skipped, Lang.F("queue.skipped_no_bank", "skipped: no {name} in the bank", ("name", name))); return; }
+        if (slot.SelectedBait == item) { End(step, StepStatus.Done, Lang.F("queue.done_already_bait_bank", "done: {skill} already uses {name} ({have:N0} in the bank)", ("skill", skill), ("name", name), ("have", have))); return; }
+        slot.SelectBait(item);
+        bool selected = slot.SelectedBait == item;
+        if (selected) { step.Ran = true; s_ranThisRound = true; s_laneRan.Add(LaneOf(step)); }
+        if (selected) End(step, StepStatus.Done, Lang.F("queue.done_now_bait_bank", "done: {skill} now uses {name} ({have:N0} in the bank)", ("skill", skill), ("name", name), ("have", have)));
         else End(step, StepStatus.Skipped, Lang.F("queue.skipped_game_did_not_give", "skipped: the game did not give {skill} the {name}", ("skill", skill), ("name", name)));
     }
 
@@ -3257,6 +3316,15 @@ public static class Queue
             // from what really left the bank: the game also reports a meal that its preservation chance saved.
             foreach (FoodComponent food in entity.Components.Values.OfType<FoodComponent>())
                 food.Inventory.ItemAdded += (_, e) =>
+                {
+                    if (!ReferenceEquals(game, s_game) || e.Quantity >= 0 || e.Item == null) return;
+                    string key = $"{id}|{e.Item.Id}";
+                    lock (s_gained) s_spent[key] = s_spent.GetValueOrDefault(key) - e.Quantity;
+                };
+            // "Use up N" of a bait (0.21.0): Fishing's bait box takes it from the bank through its own inventory, not the
+            // action's. A bait its preservation keeps never leaves the bank, so it is not counted.
+            foreach (GamesByMalcs.Melvor2.Entities.Fishing.FishingBaitComponent bait in entity.Components.Values.OfType<GamesByMalcs.Melvor2.Entities.Fishing.FishingBaitComponent>())
+                bait.Inventory.ItemAdded += (_, e) =>
                 {
                     if (!ReferenceEquals(game, s_game) || e.Quantity >= 0 || e.Item == null) return;
                     string key = $"{id}|{e.Item.Id}";
