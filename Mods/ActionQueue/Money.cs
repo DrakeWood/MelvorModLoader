@@ -147,60 +147,69 @@ public static class Money
     {
         public Group Group = null!;
         public Item Product = null!;
-        /// <summary>Gold per hour with the materials bought (valued at their sell price); only that action's own time.</summary>
-        public double Buy;
-        /// <summary>Gold per hour when every material is made by you first: its time is part of the hour. Null with no materials.</summary>
-        public double? Make;
-        public double MakeSeconds;
+        /// <summary>Gold per hour with every material supplied (valued at its sell price): only the action's own time counts.</summary>
+        public double Supplied;
+        /// <summary>Gold per hour when nothing is supplied and you make every material first: its time is part of the hour. Null when a material cannot be made by a skill.</summary>
+        public double? Scratch;
+        /// <summary>Gold per hour for an hour of this action, using what the bank holds of each material and making the rest.</summary>
+        public double Bank;
+        public double BankSeconds;
+        /// <summary>How the materials the bank does not cover are made.</summary>
         public string Via = "";
-        /// <summary>Materials no gathering or crafting skill makes (drops from monsters...): the action cannot be done on its own.</summary>
+        /// <summary>Materials the bank does not cover and no skill makes (drops from monsters...): the action cannot be done on its own.</summary>
         public string Outside = "";
-        /// <summary>The rate that ranks: with every material made by you (gathering has none, so its own rate). "Buy" assumes the materials simply exist, so it never ranks.</summary>
-        public double Best => Make ?? Buy;
-        public bool BestIsMake => Make != null;
+        /// <summary>What ranks: the rate with what the bank holds (the same as "from scratch" with an empty bank).</summary>
+        public double Best => Bank;
         public double PerAction => Group.Net;
     }
 
     /// <summary>
-    /// Every action the character can do now that has a known time and sells for gold, best gold per hour first.
-    /// "Buy" counts each material at its sell price and only the action's own time. "Make" counts the gold the product
-    /// brings, less gold the chain costs, over the time of the action and of making every material by the fastest unlocked
-    /// way (cooking a fish includes catching it). A material nothing makes is counted as bought. The "Make" rate ranks (gathering has no materials: its own rate).
+    /// Every action the character can do now that has a known time and sells for gold, best first. Three rates:
+    /// "Supplied": materials count at their sell price and only the action's own time. "Scratch": nothing is supplied, so
+    /// the time to make every material (fastest unlocked way) is part of the hour: cooking a fish includes catching it.
+    /// "Bank": an hour of the action, using what the bank holds of each material (valued at sell price) and making the rest.
+    /// A material no skill makes and the bank does not cover puts the action last. The bank rate ranks.
     /// </summary>
     public static List<Row> Rank(Game game)
     {
         Book book = Read(game);
         var chain = new Chain(book);
+        BankEntity? bank = game.Entities.TryGetObjectById("MelvorBase:Bank", out GameEntity? be) ? be as BankEntity : null;
         var rows = new List<Row>();
         foreach (Group g in book.Groups.Values)
         {
             Maker lead = g.Lead;
             if (lead.Hidden || g.Seconds <= 0 || g.Revenue <= 0) continue;
             if (!Targets.Unlocked(lead.Action, lead.Target, out string problem) || problem != "") continue;
-            var row = new Row { Group = g, Product = (g.Main ?? lead).Product, Buy = g.Net / g.Seconds * 3600 };
-            if (lead.Costs.Count == 0) row.Make = row.Buy;
-            else
+            double actions = 3600 / g.Seconds;   // an hour of the action itself
+            var row = new Row { Group = g, Product = (g.Main ?? lead).Product, Supplied = g.Net / g.Seconds * 3600 };
+            double sSeconds = g.Seconds, sGold = g.GoldCost, sBought = 0; bool scratchOk = true;   // from scratch
+            double bSeconds = g.Seconds, bGold = g.GoldCost;                                         // with the bank
+            var via = new List<string>();
+            var outside = new List<string>();
+            foreach ((Item item, int quantity) in lead.Costs)
             {
-                double seconds = g.Seconds, gold = g.GoldCost, bought = 0;
-                var via = new List<string>();
-                var outside = new List<string>();
-                foreach ((Item item, int quantity) in lead.Costs)
+                double q = quantity * (1 - lead.Preservation), price = book.Price(item);
+                Unit? unit = chain.Of(item);
+                double held = bank?.Inventory.GetQuantity(item) ?? 0;
+                double covered = Math.Min(1, held / Math.Max(1e-9, q * actions));
+                if (unit == null)
                 {
-                    double q = quantity * (1 - lead.Preservation);
-                    Unit? unit = chain.Of(item);
-                    if (unit == null) { bought += q * book.Price(item); outside.Add(item.DisplayName.GetPluralText(2)); continue; }
-                    seconds += q * unit.Seconds;
-                    gold += q * unit.Gold;
-                    via.Add(unit.By.Name);
+                    scratchOk = false;
+                    bGold += q * price;   // covered by the bank or not, the rest is counted as bought
+                    if (covered < 1) outside.Add(item.DisplayName.GetPluralText(2));
+                    continue;
                 }
-                row.Outside = string.Join(", ", outside);
-                if (via.Count > 0 && outside.Count == 0)
-                {
-                    row.MakeSeconds = seconds;
-                    row.Make = (g.Revenue - gold - bought) / seconds * 3600;
-                    row.Via = string.Join(", ", via);
-                }
+                sSeconds += q * unit.Seconds; sGold += q * unit.Gold;
+                bSeconds += q * (1 - covered) * unit.Seconds;
+                bGold += q * (1 - covered) * unit.Gold + q * covered * price;
+                if (covered < 1) via.Add(unit.By.Name);
             }
+            row.Outside = string.Join(", ", outside);
+            row.Via = string.Join(", ", via);
+            if (scratchOk) row.Scratch = (g.Revenue - sGold - sBought) / sSeconds * 3600;
+            row.BankSeconds = bSeconds;
+            row.Bank = (g.Revenue - bGold) / bSeconds * 3600;
             rows.Add(row);
         }
         return rows.OrderBy(r => r.Outside != "" ? 1 : 0).ThenByDescending(r => r.Best).ToList();

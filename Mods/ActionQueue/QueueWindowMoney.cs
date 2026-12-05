@@ -47,8 +47,8 @@ public sealed partial class QueueWindow
         string[] titles =
         {
             Lang.T("window.income.col_action", "Action"), Lang.T("window.income.col_makes", "Makes"),
-            Lang.T("window.income.col_buy", "Gold/h, materials bought"), Lang.T("window.income.col_make", "Gold/h, materials made by you"),
-            Lang.T("window.income.col_each", "Net per action"),
+            Lang.T("window.income.col_buy", "Gold/h, all supplied"), Lang.T("window.income.col_make", "Gold/h, from scratch"),
+            Lang.T("window.income.col_bank", "Gold/h, with your bank"),
         };
         for (int c = 0; c < titles.Length; c++)
         {
@@ -56,14 +56,14 @@ public sealed partial class QueueWindow
             _incomeTable.SetColumnTitleAlignment(c, HorizontalAlignment.Left);
             _incomeTable.SetColumnExpand(c, c is 0 or 1);
         }
-        _incomeTable.SetColumnCustomMinimumWidth(2, 150);
-        _incomeTable.SetColumnCustomMinimumWidth(3, 190);
-        _incomeTable.SetColumnCustomMinimumWidth(4, 100);
+        _incomeTable.SetColumnCustomMinimumWidth(2, 140);
+        _incomeTable.SetColumnCustomMinimumWidth(3, 140);
+        _incomeTable.SetColumnCustomMinimumWidth(4, 160);
         _incomeTable.ItemSelected += () => _incomePlan.Disabled = _incomeTable.GetSelected() == null;
         _incomeForm.AddChild(_incomeTable);
         _incomeNote.ClipText = true;
         _incomeNote.MouseFilter = Control.MouseFilterEnum.Stop;
-        _incomeNote.Text = _incomeNote.TooltipText = Lang.T("window.income.note", "Every item is valued at its sell price now (your selling bonuses count). \"Bought\": materials count at their sell price and only the action's own time counts. \"Made by you\": the time to make every material (fastest way open to you) is part of the hour, so cooking a fish includes catching it. Hunting, Herblore and fights are not ranked: their time cannot be told.");
+        _incomeNote.Text = _incomeNote.TooltipText = Lang.T("window.income.note", "Every item is valued at its sell price now (your selling bonuses count). All supplied: materials count at their sell price and only the action's own time counts. From scratch: nothing is supplied, so the time to make every material is part of the hour (cooking a fish includes catching it). With your bank: an hour of the action, using what the bank holds of each material and making the rest; this column ranks. Hunting, Herblore and fights are not ranked.");
         _incomeForm.AddChild(_incomeNote);
         form.AddChild(_incomeForm);
     }
@@ -84,12 +84,14 @@ public sealed partial class QueueWindow
                 row.SetText(0, r.Outside == "" ? r.Group.Name : r.Group.Name + Lang.F("window.income.needs", "  (needs {items} from drops)", ("items", r.Outside)));
                 if (r.Outside != "") for (int c = 0; c < 5; c++) row.SetCustomColor(c, Style.Muted);
                 row.SetText(1, r.Product.DisplayName.GetPluralText(2));
-                row.SetText(2, Money.Gp(r.Buy));
-                row.SetText(3, r.Make is { } make ? Money.Gp(make) : "-");
-                row.SetText(4, Money.Gp(r.PerAction));
+                row.SetText(2, Money.Gp(r.Supplied));
+                row.SetText(3, r.Scratch is { } make ? Money.Gp(make) : "-");
+                row.SetText(4, Money.Gp(r.Bank));
                 for (int c = 2; c < 5; c++) row.SetTextAlignment(c, HorizontalAlignment.Right);
-                if (r.Outside == "") row.SetCustomColor(r.BestIsMake ? 3 : 2, Style.Good);
-                row.SetTooltipText(0, r.Outside != "" ? Lang.F("window.income.outside_tip", "No skill makes {items}: you can only get them from monster drops (or by buying), so this is ranked last and its gold per hour assumes them at their sell price.", ("items", r.Outside)) : r.Make is { } && r.Via != "" ? Lang.F("window.income.via", "Making the materials yourself: {via}. The whole round takes {time} per action.", ("via", r.Via), ("time", Planner.Time(r.MakeSeconds))) : r.Group.Name);
+                if (r.Outside == "") row.SetCustomColor(4, Style.Good);
+                row.SetTooltipText(0, (r.Outside != "" ? Lang.F("window.income.outside_tip", "No skill makes {items}: you can only get them from monster drops (or by buying), so this is ranked last and its gold per hour assumes them at their sell price.", ("items", r.Outside)) + "\n" : "")
+                    + Lang.F("window.income.each_tip", "Net per action with every material supplied: {net} gold.", ("net", Money.Gp(r.PerAction)))
+                    + (r.Via != "" ? "\n" + Lang.F("window.income.via", "Making the rest of the materials yourself: {via}. The whole round takes {time} per action.", ("via", r.Via), ("time", Planner.Time(r.BankSeconds))) : ""));
             }
             if (rows.Count == 0) _incomeNote.Text = Lang.T("window.income.none", "No action with a known time and a sell price was found.");
         }
