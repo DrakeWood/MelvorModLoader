@@ -59,6 +59,8 @@ public sealed class PlanLine
     public Maker? Maker;
     public long Need, Have, Missing, Actions;
     public double Seconds;
+    /// <summary>What this step adds to the bank's worth in gold (what it makes less what it uses up), at sell prices.</summary>
+    public double Net;
     /// <summary>Why this line may not work as it is (its action is still locked); empty when fine.</summary>
     public string Problem = "";
 
@@ -86,6 +88,9 @@ public sealed class PlanResult
     public Dictionary<string, long> Money = new();
     public double Seconds;
     public int UnknownTimes;
+    /// <summary>What the plan adds to the bank's worth in gold (all steps together), and whether it could be worked out.</summary>
+    public double Net;
+    public bool NetKnown;
     /// <summary>Set when there is nothing to add (already owned, cannot be made).</summary>
     public string Problem = "";
 }
@@ -469,6 +474,7 @@ public static class Planner
             result.Problem = lines[item].Missing == 0
                 ? Lang.F("planner.you_already_own_counting_what", "You already own {have:N0} {item} (counting what the queue will make). Choose \"Make\" on the left to make more.", ("have", lines[item].Have), ("item", lines[item].ItemName))
                 : Lang.T("planner.nothing_plan_can_made_by", "Nothing in this plan can be made by a skill.");
+        else Money.Fill(game, result);
         return result;
     }
 

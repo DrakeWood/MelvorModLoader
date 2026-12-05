@@ -173,6 +173,14 @@ public sealed partial class QueueWindow
     readonly SpinBox _planAmount = new() { MinValue = 1, MaxValue = 100_000_000, Step = 1, Value = 100, CustomMinimumSize = new Vector2(120, 0), SelectAllOnFocus = true };
     readonly PickList<Item> _planPick = new(Lang.T("window.choose_item_plan", "Choose an item to plan"), s_theme);
     readonly Label _planNote = Style.Label("", Style.Muted, 12);
+    // 0.22.0: what the queue and the actions are worth in gold
+    readonly Label _net = Style.Label("", Style.Muted, 12);
+    readonly Button _incomeMode = new() { Text = Lang.T("window.income.mode", "Best income"), ToggleMode = true };
+    readonly VBoxContainer _incomeForm = new() { Visible = false };
+    readonly Label _incomeNote = Style.Label("", Style.Muted, 12);
+    readonly Button _incomePlan = new() { Text = Lang.T("window.income.plan", "Plan this item"), Disabled = true };
+    readonly Button _incomeRefresh = new() { Text = Lang.T("window.income.refresh", "Refresh") };
+    Tree _incomeTable = null!;
     readonly Button _planAdd = new() { Text = Lang.T("window.add_these_steps_queue", "Add these steps to the queue") };
     Tree _planTable = null!;
     List<Item> _makeable = new();
@@ -304,7 +312,7 @@ public sealed partial class QueueWindow
         var modes = new HBoxContainer();
         modes.AddThemeConstantOverride("separation", 6);
         var group = new ButtonGroup();
-        foreach (Button mode in new[] { _stepMode, _planMode, _savedMode })
+        foreach (Button mode in new[] { _stepMode, _planMode, _incomeMode, _savedMode })
         {
             mode.ButtonGroup = group;
             StyleBoxFlat picked = Style.Box(Style.AccentDim, 5, Style.Accent, 1, 12, 5);
@@ -315,8 +323,9 @@ public sealed partial class QueueWindow
         _stepMode.ButtonPressed = true;
         _stepMode.TooltipText = Lang.T("window.choose_one_action_when_over", "Choose one action and when it is over.");
         _planMode.TooltipText = Lang.T("window.say_which_item_you_want", "Say which item you want and how many. The steps to get there are worked out for you.");
+        _incomeMode.TooltipText = Lang.T("window.income.mode_tip", "Which of your actions earn the most gold per hour, counting the time it takes to make the materials yourself.");
         _savedMode.TooltipText = Lang.T("window.keep_several_queues_under_name", "Keep several queues under a name, switch between them, and share one as a short code.");
-        foreach (Button mode in new[] { _stepMode, _planMode, _savedMode }) mode.Toggled += _ => ShowFace();
+        foreach (Button mode in new[] { _stepMode, _planMode, _incomeMode, _savedMode }) mode.Toggled += _ => ShowFace();
         Label modeHint = Style.Label("", Style.Muted, 12);
         modeHint.Text = Lang.T("window.build_queue_step_by_step", "Build the queue step by step, let a plan work the steps out, or keep whole queues under a name.");
         modeHint.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -669,7 +678,13 @@ public sealed partial class QueueWindow
         foot.AddThemeStyleboxOverride("panel", footBox);
         _status.ClipText = true;
         _status.CustomMinimumSize = new Vector2(0, 20);
-        foot.AddChild(_status);
+        _status.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        var footRow = new HBoxContainer();
+        footRow.AddThemeConstantOverride("separation", 12);
+        footRow.AddChild(_status);
+        _net.MouseFilter = Control.MouseFilterEnum.Stop;
+        footRow.AddChild(_net);
+        foot.AddChild(footRow);
         root.AddChild(foot);
 
         Queue.Changed += Repaint;
@@ -715,10 +730,10 @@ public sealed partial class QueueWindow
 
         _planTable = new Tree
         {
-            Columns = 4, HideRoot = true, SelectMode = Tree.SelectModeEnum.Row, ColumnTitlesVisible = true,
+            Columns = 5, HideRoot = true, SelectMode = Tree.SelectModeEnum.Row, ColumnTitlesVisible = true,
             CustomMinimumSize = new Vector2(0, 184)
         };
-        string[] titles = { Lang.T("window.column.step", "Step"), Lang.T("window.until_bank_holds", "Until the bank holds"), Lang.T("window.bank_3", "In the bank"), Lang.T("window.takes_about", "Takes about") };
+        string[] titles = { Lang.T("window.column.step", "Step"), Lang.T("window.until_bank_holds", "Until the bank holds"), Lang.T("window.bank_3", "In the bank"), Lang.T("window.takes_about", "Takes about"), Lang.T("window.plan.worth_added", "Worth added") };
         for (int c = 0; c < titles.Length; c++)
         {
             _planTable.SetColumnTitle(c, titles[c]);
@@ -727,11 +742,13 @@ public sealed partial class QueueWindow
         }
         _planTable.SetColumnCustomMinimumWidth(2, 130);
         _planTable.SetColumnCustomMinimumWidth(3, 130);
+        _planTable.SetColumnCustomMinimumWidth(4, 110);
         _planForm.AddChild(_planTable);
         _planNote.ClipText = true;
         _planNote.MouseFilter = Control.MouseFilterEnum.Stop;
         _planForm.AddChild(_planNote);
         form.AddChild(_planForm);
+        BuildIncomeForm(form);
     }
 
     void BuildSavedForm(VBoxContainer form)
@@ -1356,8 +1373,8 @@ public sealed partial class QueueWindow
     }
 
     /// <summary>Which of the three pages is open: 0 one step, 1 plan, 2 saved queues.</summary>
-    public int Page => _planMode.ButtonPressed ? 1 : _savedMode.ButtonPressed ? 2 : 0;
-    public void ShowPage(int page) => (page == 1 ? _planMode : page == 2 ? _savedMode : _stepMode).ButtonPressed = true;
+    public int Page => _planMode.ButtonPressed ? 1 : _savedMode.ButtonPressed ? 2 : _incomeMode.ButtonPressed ? 3 : 0;
+    public void ShowPage(int page) => (page == 1 ? _planMode : page == 2 ? _savedMode : page == 3 ? _incomeMode : _stepMode).ButtonPressed = true;
 
     /// <summary>Takes the window out for good: another language was chosen, and a new window is built in its words.</summary>
     public void Dispose()
@@ -1667,9 +1684,11 @@ public sealed partial class QueueWindow
 
     void ShowFace()
     {
-        bool plan = _planMode.ButtonPressed, saved = _savedMode.ButtonPressed;
-        bool planWasShown = _planForm.Visible;
-        _stepForm.Visible = !plan && !saved;
+        bool plan = _planMode.ButtonPressed, saved = _savedMode.ButtonPressed, income = _incomeMode.ButtonPressed;
+        bool planWasShown = _planForm.Visible, incomeWasShown = _incomeForm.Visible;
+        _stepForm.Visible = !plan && !saved && !income;
+        _incomeForm.Visible = income;
+        if (income && !incomeWasShown) PaintIncome();
         _planForm.Visible = plan;
         _savedForm.Visible = saved;
         if (plan && !planWasShown) { _planShown = ""; Replan(); }
@@ -1856,7 +1875,7 @@ public sealed partial class QueueWindow
         IEnumerable<Step> before = Queue.LaneMode || lane > 1 ? Queue.Steps.Where(st => Math.Clamp(st.Lane, 1, Queue.MaxLanes) == lane) : Queue.Steps;
         PlanResult plan = _plan = Planner.Compute(_game, item, (long)_planAmount.Value, before.ToList(), more: _planKind.Selected == 0, everything: _planAll.ButtonPressed);
         string shown = item.Id + "|" + lane + "|" + plan.Own + "|" + plan.More + "|" + plan.Everything + "|" + PlanSkips + "|" + plan.Problem + "|" + string.Join(";", plan.Steps.Concat(plan.Supply).Concat(plan.Covered)
-            .Select(l => $"{l.Item.Id},{l.Maker?.Target.Id},{l.Need},{l.Have},{l.Actions},{l.Seconds:0},{l.Problem}"));
+            .Select(l => $"{l.Item.Id},{l.Maker?.Target.Id},{l.Need},{l.Have},{l.Actions},{l.Seconds:0},{l.Net:0},{l.Problem}"));
         DrawPlan(shown, () =>
         {
             TreeItem root = _planTable.CreateItem();
@@ -1870,6 +1889,10 @@ public sealed partial class QueueWindow
                 row.SetText(3, line.Maker.Seconds > 0 ? Planner.Time(line.Seconds) : Lang.T("window.cannot_told", "cannot be told"));
                 row.SetCustomColor(2, Style.Muted);
                 row.SetCustomColor(3, Style.Muted);
+                row.SetText(4, plan.NetKnown ? Money.Gp(line.Net) : "");
+                row.SetTextAlignment(4, HorizontalAlignment.Right);
+                row.SetCustomColor(4, line.Net >= 0 ? Style.Good : Style.Bad);
+                row.SetTooltipText(4, Lang.T("window.plan.worth_added_tip", "What this step adds to the bank's worth: what it makes less what it uses up, at the bank's sell prices now."));
                 if (line.Problem != "")
                 {
                     row.SetText(3, Lang.T("window.target.locked", "locked"));
@@ -1933,6 +1956,12 @@ public sealed partial class QueueWindow
         if (timed > 0) text += Lang.F("window.about_at_normal_game_speed", ", about {time} at normal game speed", ("time", Planner.Time(plan.Seconds)));
         if (plan.UnknownTimes > 0) text += timed > 0 ? Lang.F("window.plus_whose_time_cannot_told", " plus {unknownTimes} whose time cannot be told", ("unknownTimes", plan.UnknownTimes)) : Lang.T("window.time_cannot_told_advance", ", time cannot be told in advance");
         text += ".";
+        if (plan.NetKnown)
+        {
+            text += Lang.F("window.plan.net", "  Adds about {net} gold to the bank's worth", ("net", Money.Gp(plan.Net)));
+            if (plan.Seconds > 0 && plan.UnknownTimes == 0) text += Lang.F("window.plan.net_hour", " ({rate} an hour)", ("rate", Money.Gp(plan.Net / plan.Seconds * 3600)));
+            text += ".";
+        }
         if (plan.Money.Count > 0) text += Lang.F("window.costs", "  Costs {money}.", ("money", string.Join(", ", plan.Money.Select(m => $"{Lang.N(m.Value)} {m.Key}"))));
         if (plan.Covered.Count > 0) text += Lang.T("window.grey_lines_already_bank_so", "  Grey lines: already in the bank, so no step for them.");
         if (plan.Supply.Count > 0) text += Lang.T("window.yellow_lines_items_you_have", "  Yellow lines: items you have to bring yourself.");
@@ -3258,6 +3287,8 @@ public sealed partial class QueueWindow
             // Time: what the step has run so far (waiting does not count), what it took, or in brackets what it took last time
             (string time, string timeTip) = TimeOf(step, (Queue.Running || Queue.Paused) && step.Run is RunState.Idle or RunState.Waiting);
             row.SetText(4, time);
+            if (Queue.NetOf(step) is { } stepNet)
+                timeTip = (timeTip == "" ? "" : timeTip + "\n") + Lang.F("window.net_step", "Still to come: about {net} gold added to the bank's worth (what it makes less what it uses up, at sell prices now).", ("net", Money.Gp(stepNet)));
             row.SetTooltipText(4, timeTip);
             row.SetTextAlignment(4, HorizontalAlignment.Right);
             row.SetCustomColor(4, current ? Style.Good : Style.Muted);
@@ -3273,6 +3304,7 @@ public sealed partial class QueueWindow
         else PaintLaneButton();
         Callable.From(PlaceDividers).CallDeferred();   // (a scroll bar that came or went moves the column borders)
 
+        PaintNet();
         _run.Text = Queue.Running ? Lang.T("window.pause", "Pause") : Lang.T("window.start_queue", "Start the queue");
         if (_editing != null && !Queue.Steps.Contains(_editing)) EndEdit();   // the step being edited is gone (removed, another queue)
         _syncing = true;
