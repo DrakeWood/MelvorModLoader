@@ -122,19 +122,33 @@ public sealed partial class QueueWindow
         row.Box.AddChild(row.Range);
         row.Pick = new PickList<Target>(Lang.T("window.chain.choose_action", "Choose what to do"), s_theme);
         row.Pick.Control.CustomMinimumSize = new Vector2(340, 0);
-        List<PickEntry<Target>> entries = Catalog.For(_game, skill.Entity, skill.Action);
-        // the best thing that can be done now is the likely choice for a range; the player changes it
-        row.Pick.SetEntries(entries, (entries.LastOrDefault(e => !e.Muted) ?? entries.FirstOrDefault())?.Key);
         row.Box.AddChild(row.Pick.Control);
         row.Box.AddChild(Style.Label(Lang.T("window.chain.until_level", "until level"), Style.Muted));
         row.End = new SpinBox { MinValue = 2, MaxValue = Queue.MaxStopLevel, Step = 1, Value = end ?? Math.Min(Queue.MaxStopLevel, last + (int)_chainEvery.Value), CustomMinimumSize = new Vector2(90, 0), SelectAllOnFocus = true };
-        row.End.ValueChanged += _ => ChainPaint();
+        row.End.ValueChanged += _ => { foreach (ChainRow r in _chain) ChainFillPick(r); ChainPaint(); };
         row.Box.AddChild(row.End);
         row.Remove = new Button { Text = "x", TooltipText = Lang.T("window.chain.remove_range", "Takes this range away.") };
         row.Remove.Pressed += () => { _chain.Remove(row); row.Box.QueueFree(); ChainPaint(); };
         row.Box.AddChild(row.Remove);
         _chainRows.AddChild(row.Box);
         _chain.Add(row);
+        ChainFillPick(row);
+    }
+
+    /// <summary>The level a range starts at: the one before ends there (the first: the skill's level now).</summary>
+    int ChainStart(ChainRow row)
+    {
+        int at = _chain.IndexOf(row);
+        return at <= 0 ? ChainLevel() : Math.Max(ChainLevel(), (int)_chain[at - 1].End.Value);
+    }
+
+    /// <summary>A range's list: what can be made from the range's first level on (so all through it), the highest level first; the choice stays if it still fits.</summary>
+    void ChainFillPick(ChainRow row)
+    {
+        if (ChainSkill is not { } skill || _game == null) return;
+        string? kept = row.Pick.SelectedKey;
+        List<PickEntry<Target>> entries = Catalog.ForLevel(_game, skill.Entity, skill.Action, ChainStart(row));
+        row.Pick.SetEntries(entries, kept != null && entries.Any(e => e.Key == kept) ? kept : entries.FirstOrDefault()?.Key);
     }
 
     /// <summary>Every row says which levels it covers: from where the one before ends.</summary>
