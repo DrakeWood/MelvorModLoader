@@ -153,6 +153,8 @@ public static class Money
         public double? Make;
         public double MakeSeconds;
         public string Via = "";
+        /// <summary>Materials no gathering or crafting skill makes (drops from monsters...): the action cannot be done on its own.</summary>
+        public string Outside = "";
         public double Best => Math.Max(Buy, Make ?? double.MinValue);
         public bool BestIsMake => Make is { } m && m > Buy;
         public double PerAction => Group.Net;
@@ -179,16 +181,18 @@ public static class Money
             {
                 double seconds = g.Seconds, gold = g.GoldCost, bought = 0;
                 var via = new List<string>();
+                var outside = new List<string>();
                 foreach ((Item item, int quantity) in lead.Costs)
                 {
                     double q = quantity * (1 - lead.Preservation);
                     Unit? unit = chain.Of(item);
-                    if (unit == null) { bought += q * book.Price(item); continue; }
+                    if (unit == null) { bought += q * book.Price(item); outside.Add(item.DisplayName.GetPluralText(2)); continue; }
                     seconds += q * unit.Seconds;
                     gold += q * unit.Gold;
                     via.Add(unit.By.Name);
                 }
-                if (via.Count > 0)
+                row.Outside = string.Join(", ", outside);
+                if (via.Count > 0 && outside.Count == 0)
                 {
                     row.MakeSeconds = seconds;
                     row.Make = (g.Revenue - gold - bought) / seconds * 3600;
@@ -197,7 +201,7 @@ public static class Money
             }
             rows.Add(row);
         }
-        return rows.OrderByDescending(r => r.Best).ToList();
+        return rows.OrderBy(r => r.Outside != "" ? 1 : 0).ThenByDescending(r => r.Best).ToList();
     }
 
     // ---------------------------------------------------------------- plans and queues
