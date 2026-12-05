@@ -353,7 +353,7 @@ public sealed partial class QueueWindow
         var modes = new HBoxContainer();
         modes.AddThemeConstantOverride("separation", 6);
         var group = new ButtonGroup();
-        foreach (Button mode in new[] { _stepMode, _planMode, _incomeMode, _savedMode })
+        foreach (Button mode in new[] { _stepMode, _planMode, _incomeMode, _chainMode, _savedMode })
         {
             mode.ButtonGroup = group;
             StyleBoxFlat picked = Style.Box(Style.AccentDim, 5, Style.Accent, 1, 12, 5);
@@ -365,8 +365,9 @@ public sealed partial class QueueWindow
         _stepMode.TooltipText = Lang.T("window.choose_one_action_when_over", "Choose one action and when it is over.");
         _planMode.TooltipText = Lang.T("window.say_which_item_you_want", "Say which item you want and how many. The steps to get there are worked out for you.");
         _incomeMode.TooltipText = Lang.T("window.income.mode_tip", "Which of your actions earn the most gold per hour, counting the time it takes to make the materials yourself.");
+        _chainMode.TooltipText = Lang.T("window.chain.tip", "Pick a skill and how far you want it, then choose what to do in each range of levels. One step per range is added.");
         _savedMode.TooltipText = Lang.T("window.keep_several_queues_under_name", "Keep several queues under a name, switch between them, and share one as a short code.");
-        foreach (Button mode in new[] { _stepMode, _planMode, _incomeMode, _savedMode }) mode.Toggled += _ => ShowFace();
+        foreach (Button mode in new[] { _stepMode, _planMode, _incomeMode, _chainMode, _savedMode }) mode.Toggled += _ => ShowFace();
         Label modeHint = Style.Label("", Style.Muted, 12);
         modeHint.Text = Lang.T("window.build_queue_step_by_step", "Build the queue step by step, let a plan work the steps out, or keep whole queues under a name.");
         modeHint.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -551,6 +552,7 @@ public sealed partial class QueueWindow
         _stepForm.AddChild(nowRow);
         form.AddChild(_stepForm);
         BuildPlanForm(form);
+        BuildChainForm(form);
         BuildSavedForm(form);
 
         // -- the queue
@@ -1473,8 +1475,8 @@ public sealed partial class QueueWindow
     }
 
     /// <summary>Which of the three pages is open: 0 one step, 1 plan, 2 saved queues.</summary>
-    public int Page => _planMode.ButtonPressed ? 1 : _savedMode.ButtonPressed ? 2 : _incomeMode.ButtonPressed ? 3 : 0;
-    public void ShowPage(int page) => (page == 1 ? _planMode : page == 2 ? _savedMode : page == 3 ? _incomeMode : _stepMode).ButtonPressed = true;
+    public int Page => _planMode.ButtonPressed ? 1 : _savedMode.ButtonPressed ? 2 : _incomeMode.ButtonPressed ? 3 : _chainMode.ButtonPressed ? 4 : 0;
+    public void ShowPage(int page) => (page == 1 ? _planMode : page == 2 ? _savedMode : page == 3 ? _incomeMode : page == 4 ? _chainMode : _stepMode).ButtonPressed = true;
 
     /// <summary>Takes the window out for good: another language was chosen, and a new window is built in its words.</summary>
     public void Dispose()
@@ -1784,11 +1786,13 @@ public sealed partial class QueueWindow
 
     void ShowFace()
     {
-        bool plan = _planMode.ButtonPressed, saved = _savedMode.ButtonPressed, income = _incomeMode.ButtonPressed;
+        bool plan = _planMode.ButtonPressed, saved = _savedMode.ButtonPressed, income = _incomeMode.ButtonPressed, chain = _chainMode.ButtonPressed;
         bool planWasShown = _planForm.Visible, incomeWasShown = _incomeForm.Visible;
-        _stepForm.Visible = !plan && !saved && !income;
+        _stepForm.Visible = !plan && !saved && !income && !chain;
         _incomeForm.Visible = income;
         if (income && !incomeWasShown) PaintIncome();
+        _chainForm.Visible = chain;
+        if (chain) ChainShown();
         _planForm.Visible = plan;
         _savedForm.Visible = saved;
         if (plan && !planWasShown) { _planShown = ""; Replan(); }

@@ -1,4 +1,4 @@
-Action Queue 0.22.0  -  a mod for Melvor Idle 2
+Action Queue 0.23.0  -  a mod for Melvor Idle 2
 ==============================================
 
 Chains actions: do one thing until a goal is reached, then start the next. For example:
@@ -146,6 +146,16 @@ pages of the game:
     out: the queue pauses, or with Multitask room the step goes on beside it.
     A saved queue keeps the step; only the list on screen changes.
   - A stop option that counts money (not an item) cannot be queued yet; the mod says so.
+
+
+LEVEL CHAIN
+-----------
+Press "Level chain" at the top of the window to train one skill in ranges (e.g. Smithing 30 to 60).
+  1. Pick the skill, the level you want and the size of a range (10), then press "Split".
+     You get one row per range ("30 > 40", "40 > 50"...).
+  2. Choose what to do in each row (it starts on the best thing you can do now) and change
+     any row's last level; "+ range" adds one, "x" takes one away.
+  3. "Add the chain to the queue" adds one step per row: do it until the skill reaches that level.
 
 
 PLAN AN ITEM
