@@ -1,4 +1,4 @@
-Action Queue 0.22.0  -  a mod for Melvor Idle 2
+Action Queue 0.23.0  -  a mod for Melvor Idle 2
 ==============================================
 
 Chains actions: do one thing until a goal is reached, then start the next. For example:
@@ -75,6 +75,9 @@ columns' widths; a double-click on one puts the normal widths back. All of it is
      step also adds an Equip step for it right after. That step puts on all of them the bank
      holds, or makes the bait the one Fishing uses; gear waits for the game to be open, the
      toolbelt and the bait do not (see EQUIP and BAIT).
+  2e. For a slayer step or a dungeon, tick "switch loadout for each monster" to give melee,
+     ranged and magic monsters a loadout each, and a few single monsters one of their own
+     (see LOADOUT BY MONSTER).
   3. "Add step". Repeat for the next steps, then "Start the queue".
   A step can also sell, equip, take something off, or go on with a saved queue: choose
   "Sell from the bank", "Equip", "Unequip" or "Go to a saved queue" at the end of the skill
@@ -255,6 +258,48 @@ Choose "Equip" at the end of the skill list, then what to put on:
     skipped with "this rare item is no longer owned".
 Example (start over at the end ON): fight the Golbins (the step ends when the arrows run
 out) -> Fletching: Bronze Arrows, make 500 more -> Equip: Bronze Arrows, keep 0 -> again.
+
+
+LOADOUT BY MONSTER
+------------------
+A slayer step or a dungeon fights many monsters, and each may want other gear. Choose
+"Slayer tasks of ..." or a dungeon, then tick "switch loadout for each monster" under the
+step's goals. A second row appears:
+  - "melee monsters", "ranged monsters", "magic monsters": the loadout for every monster that
+    fights with that style. It is one of the game's four loadouts, with its gear, food,
+    prayers and spells. "(keep)" switches nothing for them. The combat triangle helps here:
+    magic does best against melee monsters, melee against ranged ones, ranged against magic.
+  - "+ one monster" adds a row for one monster, up to three: its own loadout, which comes
+    before its style's. "(keep)" on such a row means no switch for that monster at all. The
+    step's own monsters (the master's areas, the dungeon's) are at the top of that list.
+  - Next to the box, a slayer step shows the master's task now and the loadout it would get.
+While the step runs, the queue switches each time a different monster appears, while it
+spawns and before the fight starts, so no attack is cut short. A slayer step also puts on
+the next task's loadout before it walks to the new monster. A step starts in the loadout of
+its first monster, so a loadout that cannot attack (a bow and no arrows) does not keep it
+from starting when the rule names another one.
+  - A loadout you pick by hand stays until a different monster comes. When the step starts
+    again (the next round, Run from here, Start after a pause) its rules are applied again.
+  - A locked loadout, or one this game does not have, is not switched to, and the step's
+    state says so. A loadout that cannot attack (out of runes, out of arrows) is switched to
+    anyway, and the step ends as any fight does, saying which loadout ran dry:
+    "done: out of runes (in 'Magic' for Golbin)".
+  - The State column says the loadout in use: "running 12 / 50 (in 'Magic' for Golbin)".
+    Point at the step's goal to see all of its rules.
+  - Gear is only changed while the game is open. While the game works out the time you were
+    away, a monster that needs another loadout than the one on is not fought in the wrong
+    gear: the step stops its fight and "waits for the game to be open (loadout ...)". Once
+    you are back it goes on in the right loadout. A monster that needs no change is fought
+    as usual while you are away.
+  - A loadout has its own food and toolbelt. "The food runs out" and "a toolbelt item runs
+    out" look at the loadout in use, and an Equip step for a potion fills the toolbelt of the
+    loadout worn at that moment.
+  - When the step is over the last loadout stays on. If the next step needs other gear, put
+    an Equip step with a loadout before it.
+  - With lanes, an Equip or Unequip step in another lane changes the same gear the fight
+    uses.
+  - Elements (fire, water...) are not part of the rules.
+  - A share code with these rules starts with AQ12: (older versions refuse it).
 
 
 FOOD
@@ -525,12 +570,12 @@ Press "Saved queues" at the top of the window.
     toolbelt item or "a toolbelt item runs out", AQ6:...; with an Agility technique as a level
     goal, AQ7:...; with a step's "only if", AQ8:...; with "below", "fewer than" or two items
     compared in it, AQ9:...; with a bait for Fishing, AQ10:...; with an Unequip step,
-    AQ11:...). Paste it in a chat. A
+    AQ11:...; with a loadout for each monster, AQ12:...). Paste it in a chat. A
     version older than 0.10 cannot read an AQ2 code, one older than 0.12 an AQ3 code, one
     older than 0.13 an AQ4 code, one older than 0.15 an AQ5 code, one older than 0.17 an AQ6
     code, one older than 0.18 an AQ7 code, one older than 0.19 an AQ8 code, one older than
-    0.20 an AQ9 code, one older than 0.21 an AQ10 code and one older than 0.22 an AQ11
-    code: it
+    0.20 an AQ9 code, one older than 0.21 an AQ10 code, one older than 0.22 an AQ11 code
+    and one older than 0.23 an AQ12 code: it
     refuses it instead of running the queue without those parts. A code made by a newer version
     than yours says so: update the mod to read it.
   - To use somebody's code: paste it into the box and press Import, then Load it.
@@ -645,6 +690,7 @@ left, the material warning and "then equip it" (0.21.0) were asked for by bobote
 Lizlet found the Astral ring that the queue should not have made, and MrTimcakes asked for the
 fishing bait. Thank you!
 The Unequip step (0.22.0) was asked for by rmobis on Nexus. Thank you!
+The loadout for each monster (0.23.0) was asked for on Nexus. Thank you!
 
 
 UNINSTALL

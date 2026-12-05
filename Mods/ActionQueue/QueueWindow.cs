@@ -491,6 +491,7 @@ public sealed partial class QueueWindow
         _ifRow.AddChild(_ifNow);
         _stepForm.AddChild(_ifRow);
         IfShown();
+        BuildGearRows();   // (0.23.0: "switch loadout for each monster", under "only if")
         var nowRow = new HBoxContainer();
         nowRow.AddThemeConstantOverride("separation", 10);
         _now.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -2065,6 +2066,7 @@ public sealed partial class QueueWindow
     /// </summary>
     void ShowMode()
     {
+        GearShown();   // (0.23.0: the loadout row goes with the fight chosen)
         List<(string Id, string Name)> modes = Pseudo || _skillPick.Selected < 0 || _skillPick.Selected >= _skills.Count || _target.Selected is not { } chosen
             ? new() : Targets.Modes(_skills[_skillPick.Selected].Action, chosen.Value.Id);
         _mode.Visible = modes.Count > 0;
@@ -2875,6 +2877,12 @@ public sealed partial class QueueWindow
                 : Lang.T("window.if.pick_first", "Pick the skill or item for \"only if\" first, or untick it."));
             return;
         }
+        _gearForAdd = GearPicked(out bool gearOk);
+        if (!gearOk)
+        {
+            Say(Lang.T("window.gear.pick_first", "Pick a loadout for a combat style or a monster, or untick \"switch loadout for each monster\"."));
+            return;
+        }
         if (Selling)
         {
             if (_item.Selected is not { } toSell) { Say(Lang.T("window.pick_item_sell_first", "Pick the item to sell first.")); return; }
@@ -3032,6 +3040,7 @@ public sealed partial class QueueWindow
     void Put(Step step)
     {
         step.If = _ifForAdd?.Copy();
+        step.Loadouts = step.Entity == "MelvorBase:Combat" ? Queue.CleanLoadouts(_gearForAdd) : null;
         int at = _editing == null ? -1 : Queue.Steps.IndexOf(_editing);
         if (at >= 0)
         {
@@ -3060,6 +3069,7 @@ public sealed partial class QueueWindow
         _ifKept = null;
         _ifBox.SetPressedNoSignal(false);
         IfShown();
+        ClearGear();
     }
 
     /// <summary>The list's Edit: the selected step in the form, ready to be changed and saved back in its place.</summary>
@@ -3132,6 +3142,7 @@ public sealed partial class QueueWindow
         if (_lanePick.Visible) _lanePick.Select(Math.Clamp(s.Lane, 1, _lanePick.ItemCount) - 1);
         if (_mode.Visible) _mode.ButtonPressed = !string.IsNullOrEmpty(s.Mode);
         LoadIf(s);   // (0.19.0: for every kind of step, Sell, Equip and go-to too)
+        LoadGear(s);   // (0.23.0)
         _editing = s;
         _addButton.Text = Lang.F("window.save_step", "Save step {number}", ("number", index + 1));
         _cancelEdit.Visible = true;
@@ -3342,7 +3353,8 @@ public sealed partial class QueueWindow
             // (once it runs again, the tooltip still says how it ended the last time)
             row.SetTooltipText(3, stateTip);
             row.SetTooltipText(1, Queue.Shown(step));
-            row.SetTooltipText(2, step.Goal);
+            // (0.23.0) a step that switches loadouts: its rules, one per line
+            row.SetTooltipText(2, step.Loadouts is { Count: > 0 } ? step.Goal + "\n" + Queue.LoadoutsText(step.Loadouts) : step.Goal);
             // Time: what the step has run so far (waiting does not count), what it took, or in brackets what it took last time
             (string time, string timeTip) = TimeOf(step, (Queue.Running || Queue.Paused) && step.Run is RunState.Idle or RunState.Waiting);
             row.SetText(4, time);

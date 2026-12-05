@@ -15,12 +15,20 @@ GEREKSINIM (Requirements):
 Melvor Mod Loader (link the loader's mod page)
 
 YUKLENECEK DOSYALAR (MelvorModLoader_src klasorunden):
-MAIN FILE:  dist\ActionQueue-0.22.0.zip   (name: Action Queue, version 0.22.0)  -  0.21.0 dosyasini Archived yap
+MAIN FILE:  dist\ActionQueue-0.23.0.zip   (name: Action Queue, version 0.23.0)  -  0.22.0 dosyasini Archived yap
 
 YUKLENECEK GORUNTULER (MelvorModLoader_src klasorunden):
 Dev\shots\sira-2-pencere.png (main image), sira-5-yan-yana.png, sira-3-plan.png, sira-4-kayitli.png, sira-1-ekran-seridi.png
 
 DEGISIKLIK LISTESI (Changelogs sekmesi):
+0.23.0
+- New: "switch loadout for each monster" on slayer and dungeon steps. Pick a loadout for melee, ranged and magic monsters, and up to three single monsters with a loadout of their own (or "(keep)" for no switch). The queue switches each time a different monster appears, while it spawns, so no attack is cut short, and a slayer step puts on the next task's loadout before it walks there (asked on Nexus, thank you!)
+- A step with these rules starts in its first monster's loadout, so a loadout that cannot attack no longer keeps it from starting when the rule names another one
+- A loadout you pick by hand stays until a different monster comes
+- The State column says which loadout is on and for which monster, and a fight that runs out of runes or arrows says which loadout ran dry
+- While the game is closed gear is not changed: a monster that needs another loadout makes the step wait for the game to be open instead of fighting in the wrong gear
+- A share code with these rules starts with AQ12: (older versions refuse it)
+
 0.22.0
 - New: an Unequip step, right under Equip in the skill list. It takes a potion, oven mitts or a tool out of a skill's toolbelt (also while the game is closed), or takes gear off (while the game is open), and puts all of it back in the bank. What you wear and what sits in a toolbelt now come first in its list (asked by rmobis on Nexus, thank you!)
 - Nothing to take off simply ends the step, so a queue that starts over can take the same thing off every round
@@ -215,7 +223,10 @@ Not a cheat: it only presses the buttons you would press, at the moment you woul
 [center][b][url=https://discord.gg/q6aexZZSAf]Join Discord for updates, support and feedback[/url]  |  [url=https://falorfrozen-cmd.github.io/MelvorModLoader/]Wiki and guides[/url]  |  [url=https://github.com/falorfrozen-cmd/MelvorModLoader]Source on GitHub[/url]  |  [url=https://www.patreon.com/cw/ModPact]Support on Patreon[/url][/b][/center]
 
 [size=5][b]Start here[/b][/size]
-This is Action Queue [b]0.22.0[/b], tested on game version [b]0.11.8[/b] (the update of 2 December 2026) with Melvor Mod Loader 0.3.0. Open a character and press [b]F6[/b] (or use the [b]Mods[/b] button in the top bar, where the key can be changed). Drag the window by its title bar to put it where you like; a double-click there centres it again. Its right edge and bottom-right corner make it bigger.
+This is Action Queue [b]0.23.0[/b], tested on game version [b]0.11.8[/b] (the update of 2 December 2026) with Melvor Mod Loader 0.3.0. Open a character and press [b]F6[/b] (or use the [b]Mods[/b] button in the top bar, where the key can be changed). Drag the window by its title bar to put it where you like; a double-click there centres it again. Its right edge and bottom-right corner make it bigger.
+
+[size=5][b]New in 0.23: a loadout for each monster[/b][/size]
+Choose a slayer master's tasks or a dungeon and tick [b]switch loadout for each monster[/b]. Pick one of the game's loadouts for melee, ranged and magic monsters, and add up to three single monsters with a loadout of their own (a boss, say). The queue switches as each different monster spawns, before the fight starts, and a slayer step puts on the next task's loadout before it walks there. A loadout you pick by hand stays until a different monster comes. The State column shows the loadout in use: "running 12 / 50 (in 'Magic' for Golbin)". Gear is only changed while the game is open: while you are away, a monster that needs another loadout makes the step wait for you instead of fighting in the wrong gear. Asked for on Nexus: thank you!
 
 [size=5][b]New in 0.22: Unequip[/b][/size]
 Choose [b]Unequip[/b] right under Equip in the skill list. It takes a potion, oven mitts or a tool out of a skill's toolbelt, or takes gear off, and puts all of it back in the bank. What you wear and what is in a toolbelt now are at the top of its list. The toolbelt works while the game is closed too; gear waits for the game to be open, as with Equip. Only the loadout in use is touched, so switch loadouts first if the potion sits in another one. A small loop: Equip: Cooking potion, Cooking for 30 minutes, Unequip: Cooking potion. Asked for by rmobis: thank you!

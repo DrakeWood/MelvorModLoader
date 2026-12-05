@@ -125,6 +125,14 @@ public sealed class Step : IGoal
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Goal? If { get; set; }
 
+    /// <summary>
+    /// "Switch loadout for each monster" (0.23.0, asked on Nexus): a fight step's rules. Whenever the monster it fights
+    /// changes, the queue switches to the loadout of the first rule that fits it (a rule for that monster before a rule
+    /// for its combat style). Null: the step never switches. A version before 0.23.0 reads the step without them.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<LoadoutRule>? Loadouts { get; set; }
+
     /// <summary>The most goals a step has (its own and three "or").</summary>
     public const int MostGoals = 4;
 
@@ -142,6 +150,7 @@ public sealed class Step : IGoal
     {
         SetOthers((More == null ? new[] { Or } : More.Prepend(Or))!);
         If = Queue.CleanIf(If);
+        Loadouts = Queue.CleanLoadouts(Loadouts);
     }
 
     /// <summary>Puts the goals after the step's own in place (the first in Or, the rest in More), no more than fit.</summary>
@@ -216,6 +225,10 @@ public sealed class Step : IGoal
     internal int OwnedAtStart;
     internal bool Ran, CountGains;
     internal string Following = "";   // a slayer step: the task monster it is fighting at the moment
+    /// <summary>A step with <see cref="Loadouts"/>: the monster it last chose a loadout for, and what it says about that (not saved).</summary>
+    internal string SwitchedFor = "", LoadoutNote = "";
+    /// <summary>Offline: the loadout a monster wanted, the step waits for the game to be open (0.23.0, see Queue.WaitsForLoadout).</summary>
+    internal string OfflineWants = "";
 
     long IGoal.CountBefore { get => CountBefore; set => CountBefore = value; }
     long IGoal.GainedAtStart { get => GainedAtStart; set => GainedAtStart = value; }
@@ -225,8 +238,12 @@ public sealed class Step : IGoal
     int IGoal.OwnedAtStart { get => OwnedAtStart; set => OwnedAtStart = value; }
 
     /// <summary>The step's goals in words, and its "only if" after them (0.19.0).</summary>
-    [JsonIgnore] public string Goal => If == null ? GoalAlone
-        : Lang.F("goal.only_if", "{goal}, only if {condition}", ("goal", GoalAlone), ("condition", Queue.IfText(If)));
+    [JsonIgnore] public string Goal => If == null ? GoalAndLoadouts
+        : Lang.F("goal.only_if", "{goal}, only if {condition}", ("goal", GoalAndLoadouts), ("condition", Queue.IfText(If)));
+
+    /// <summary>The goals, and that the step switches loadouts for each monster (0.23.0; the rules are in its tooltip).</summary>
+    [JsonIgnore] string GoalAndLoadouts => Loadouts is { Count: > 0 }
+        ? Lang.F("goal.with_loadouts", "{goal}, loadout by monster", ("goal", GoalAlone)) : GoalAlone;
 
     [JsonIgnore] string GoalAlone => IsSell ? (Amount <= 0 ? Lang.T("goal.sell_all", "sell all of them") : Lang.F("goal.sell_all_but", "sell all but {amount:N0}", ("amount", Amount)))
         : IsSwitch ? GoOnText()
@@ -952,7 +969,9 @@ public static partial class Queue
     static string Signature(bool lanes = true) => string.Join("\n", Steps.Select(s => $"{s.Entity}|{s.TargetId}|{s.Extra}|{s.Until}|{s.Amount}|{s.Subject}"
         + (s.Or == null ? "" : $"|or {s.Or.Until}|{s.Or.Amount}|{s.Or.Subject}")
         + (s.More == null ? "" : string.Concat(s.More.Select(g => $"|or {g.Until}|{g.Amount}|{g.Subject}")))
-        + (s.If == null ? "" : $"|if {s.If.Until}|{s.If.Amount}|{s.If.Subject}" + (s.If.Than != null ? $"|{s.If.Than}" : "")) + (lanes ? $"|{LaneOf(s)}" : "")));
+        + (s.If == null ? "" : $"|if {s.If.Until}|{s.If.Amount}|{s.If.Subject}" + (s.If.Than != null ? $"|{s.If.Than}" : ""))
+        + (s.Loadouts is { Count: > 0 } ? "|gear " + string.Join(",", s.Loadouts.Select(r => $"{(r.Monster ? "m:" : "")}{r.Against}={r.Loadout}")) : "")
+        + (lanes ? $"|{LaneOf(s)}" : "")));
 
     static Snapshot TakeSnapshot() => new()
     {
@@ -1476,12 +1495,14 @@ public static partial class Queue
         Entity = s.Entity, TargetId = s.TargetId, Extra = s.Extra, Name = s.Name,
         Until = s.Until, Amount = s.Amount, Subject = s.Subject, SubjectName = s.SubjectName, Lane = s.Lane, Mode = s.Mode, Or = s.Or?.Copy(),
         More = s.More is { Count: > 0 } ? s.More.Select(g => g.Copy()).ToList() : null, If = s.If?.Copy(),
+        Loadouts = s.Loadouts is { Count: > 0 } ? s.Loadouts.Select(r => r.Copy()).ToList() : null,
     };
 
     static bool Same(Step a, Step b) => a.Entity == b.Entity && a.TargetId == b.TargetId && a.Extra == b.Extra
         && a.Until == b.Until && a.Amount == b.Amount && a.Subject == b.Subject && LaneOf(a) == LaneOf(b) && a.Mode == b.Mode
         && (a.Or == null ? b.Or == null : a.Or.SameAs(b.Or)) && (a.If == null ? b.If == null : a.If.SameAs(b.If))
-        && (a.More?.Count ?? 0) == (b.More?.Count ?? 0) && Enumerable.Range(0, a.More?.Count ?? 0).All(i => a.More![i].SameAs(b.More![i]));
+        && (a.More?.Count ?? 0) == (b.More?.Count ?? 0) && Enumerable.Range(0, a.More?.Count ?? 0).All(i => a.More![i].SameAs(b.More![i]))
+        && (a.Loadouts?.Count ?? 0) == (b.Loadouts?.Count ?? 0) && Enumerable.Range(0, a.Loadouts?.Count ?? 0).All(i => a.Loadouts![i].SameAs(b.Loadouts![i]));
 
     /// <summary>True when the steps on screen differ from the saved queue they came from.</summary>
     public static bool Modified =>
@@ -2389,7 +2410,12 @@ public static partial class Queue
         // A fight the player could not take part in (no ammo for the weapon, no runes for the spell) is not started:
         // the character would only stand there while the monster hits. With "start over" on, the fight that ended
         // for that reason is not started again and again either: a round where nothing could start ends the queue.
-        if (action is CombatActionComponent && CannotAttack(game) is { Length: > 0 } cannot)
+        // A step that switches loadouts for each monster (0.23.0) first puts on the loadout of the monster it starts
+        // with, so this is asked of the gear it will fight in; when that monster is not known yet (a dungeon draws its
+        // first one), the running step asks it once the monster's loadout is on.
+        bool gearKnown = SwitchBeforeStart(game, step, action);
+        if (WaitsForLoadout(step, action, stop: false)) return;
+        if (action is CombatActionComponent && gearKnown && CannotAttack(game) is { Length: > 0 } cannot)
         {
             End(step, StepStatus.Skipped, Lang.F("state.skipped_because", "skipped: {why}", ("why", cannot)));
             return;
@@ -3105,7 +3131,7 @@ public static partial class Queue
                 return;
             }
             // A fight the game ended because the player could not attack any more (out of ammo, out of runes): say why.
-            if (action is CombatActionComponent && CannotAttack(game) is { Length: > 0 } cannot) { End(step, StepStatus.Done, Lang.F("state.done_because", "done: {why}", ("why", cannot))); return; }
+            if (action is CombatActionComponent && CannotAttack(game) is { Length: > 0 } cannot) { End(step, StepStatus.Done, Lang.F("state.done_because", "done: {why}", ("why", WithLoadout(step, cannot)))); return; }
             // It stopped by itself. Out of materials while an earlier step, or something running beside it, is
             // still making them: wait for more instead of calling the step done.
             if (Targets.Batches(game, action, wanted) == 0 && MoreComing(game, step, action, wanted))
@@ -3129,6 +3155,10 @@ public static partial class Queue
                 // start the player's action again).
                 bool others = Steps.Any(s => s != step && s.Run == RunState.Running)
                     || Capacity() > 1 && game.ActionManager.ActiveActions.Any(a => a.Entity.Id != step.Entity);
+                // (0.23.0) With the game open the new task monster's loadout goes on as it spawns (the spawn hook), not in
+                // the middle of the last fight. Offline, one that wants another loadout is not walked to: the step waits.
+                if (!Targets.OnMainThread && step.Loadouts is { Count: > 0 } && Targets.FirstMonster(game, wanted) is { } next) SwitchFor(step, action, next);
+                if (WaitsForLoadout(step, action, stop: true)) return;
                 if (others ? Targets.StartBeside(game, action, wanted, out string problem) : Targets.Start(game, action, wanted, out problem))
                     step.Following = Targets.Current(action)?.Id ?? "";
                 else End(step, StepStatus.Done, Lang.F("state.done_because", "done: {why}", ("why", problem)));
@@ -3139,6 +3169,8 @@ public static partial class Queue
             return;
         }
         step.Following = now.Id;
+        SwitchForMonster(step, action);   // (0.23.0: a new monster may want another loadout)
+        if (WaitsForLoadout(step, action, stop: true)) return;
 
         step.Seconds += seconds;
         if (Reached(game, step))
@@ -3160,7 +3192,7 @@ public static partial class Queue
             {
                 s_cannotAttack.Remove(step);
                 if (!action.TryStop()) action.TryStop(force: true);
-                End(step, StepStatus.Done, Lang.F("state.done_because", "done: {why}", ("why", why)));
+                End(step, StepStatus.Done, Lang.F("state.done_because", "done: {why}", ("why", WithLoadout(step, why))));
                 return;
             }
         }
@@ -3175,6 +3207,9 @@ public static partial class Queue
         else if (action is GamesByMalcs.Melvor2.Entities.Agility.AgilityActionComponent && UntrainedTechnique(game, step) is { } untrained)
             Say(step, StepStatus.Running, Lang.F("state.running_path_no_technique_xp", "running  {progress} (this path gives no {technique} XP: pick another path on the course)",
                 ("progress", progress), ("technique", untrained)), progress);
+        // A step that switches loadouts for each monster (0.23.0): which one it is in and why.
+        else if (step.Loadouts is { Count: > 0 } && step.LoadoutNote != "")
+            Say(step, StepStatus.Running, Lang.F("state.running_loadout", "running  {progress} ({loadout})", ("progress", progress), ("loadout", step.LoadoutNote)), progress);
         else Say(step, StepStatus.Running, Lang.F("state.running_progress", "running  {progress}", ("progress", progress)), progress);
     }
 
