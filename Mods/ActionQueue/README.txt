@@ -805,3 +805,15 @@ Wiki:    https://falorfrozen-cmd.github.io/MelvorModLoader/  (guides for players
 GitHub:  https://github.com/falorfrozen-cmd/MelvorModLoader  (source code; see LICENSE: free to use, not to re-upload)
 When something does not work, look at "MelvorModLoader.log" in the game folder
 (it is rewritten on every start) and include it when you ask for help.
+
+MONEY (0.22.0)
+--------------
+Everything is valued at the bank's sell price now (your selling bonuses count).
+ - Planner: each step shows "Worth added" (what it makes less what it uses up), and the line under the table
+   gives the plan's total and gold per hour.
+ - Queue: the footer shows what the steps still to do will add to the bank's worth; a step's Time tooltip shows its own.
+   Fights, levels and steps with a second goal are not valued.
+ - "Best income" page: your open actions ranked by gold per hour, two ways: materials bought (valued at sell price,
+   only the action's own time) and materials made by you (the time to make each material is included, so cooking a fish
+   counts catching it). Select a row and "Plan this item" opens the planner for it.
+   Hunting, Herblore and combat are not ranked (their time cannot be told). Side products of a fishing spot count.
