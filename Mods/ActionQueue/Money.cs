@@ -155,8 +155,9 @@ public static class Money
         public string Via = "";
         /// <summary>Materials no gathering or crafting skill makes (drops from monsters...): the action cannot be done on its own.</summary>
         public string Outside = "";
-        public double Best => Math.Max(Buy, Make ?? double.MinValue);
-        public bool BestIsMake => Make is { } m && m > Buy;
+        /// <summary>The rate that ranks: with every material made by you (gathering has none, so its own rate). "Buy" assumes the materials simply exist, so it never ranks.</summary>
+        public double Best => Make ?? Buy;
+        public bool BestIsMake => Make != null;
         public double PerAction => Group.Net;
     }
 
@@ -164,7 +165,7 @@ public static class Money
     /// Every action the character can do now that has a known time and sells for gold, best gold per hour first.
     /// "Buy" counts each material at its sell price and only the action's own time. "Make" counts the gold the product
     /// brings, less gold the chain costs, over the time of the action and of making every material by the fastest unlocked
-    /// way (cooking a fish includes catching it). A material nothing makes is counted as bought. The better of the two ranks.
+    /// way (cooking a fish includes catching it). A material nothing makes is counted as bought. The "Make" rate ranks (gathering has no materials: its own rate).
     /// </summary>
     public static List<Row> Rank(Game game)
     {
@@ -177,7 +178,8 @@ public static class Money
             if (lead.Hidden || g.Seconds <= 0 || g.Revenue <= 0) continue;
             if (!Targets.Unlocked(lead.Action, lead.Target, out string problem) || problem != "") continue;
             var row = new Row { Group = g, Product = (g.Main ?? lead).Product, Buy = g.Net / g.Seconds * 3600 };
-            if (lead.Costs.Count > 0)
+            if (lead.Costs.Count == 0) row.Make = row.Buy;
+            else
             {
                 double seconds = g.Seconds, gold = g.GoldCost, bought = 0;
                 var via = new List<string>();

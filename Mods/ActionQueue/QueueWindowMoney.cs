@@ -89,7 +89,7 @@ public sealed partial class QueueWindow
                 row.SetText(4, Money.Gp(r.PerAction));
                 for (int c = 2; c < 5; c++) row.SetTextAlignment(c, HorizontalAlignment.Right);
                 if (r.Outside == "") row.SetCustomColor(r.BestIsMake ? 3 : 2, Style.Good);
-                row.SetTooltipText(0, r.Outside != "" ? Lang.F("window.income.outside_tip", "No skill makes {items}: you can only get them from monster drops (or by buying), so this is ranked last and its gold per hour assumes them at their sell price.", ("items", r.Outside)) : r.Make is { } ? Lang.F("window.income.via", "Making the materials yourself: {via}. The whole round takes {time} per action.", ("via", r.Via), ("time", Planner.Time(r.MakeSeconds))) : r.Group.Name);
+                row.SetTooltipText(0, r.Outside != "" ? Lang.F("window.income.outside_tip", "No skill makes {items}: you can only get them from monster drops (or by buying), so this is ranked last and its gold per hour assumes them at their sell price.", ("items", r.Outside)) : r.Make is { } && r.Via != "" ? Lang.F("window.income.via", "Making the materials yourself: {via}. The whole round takes {time} per action.", ("via", r.Via), ("time", Planner.Time(r.MakeSeconds))) : r.Group.Name);
             }
             if (rows.Count == 0) _incomeNote.Text = Lang.T("window.income.none", "No action with a known time and a sell price was found.");
         }
