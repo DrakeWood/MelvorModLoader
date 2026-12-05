@@ -274,9 +274,9 @@ step's goals. A second row appears:
     step's own monsters (the master's areas, the dungeon's) are at the top of that list.
   - Next to the box, a slayer step shows the master's task now and the loadout it would get.
 While the step runs, the queue switches each time a different monster appears, while it
-spawns and before the fight starts, so no attack is cut short. A slayer step also puts on
-the next task's loadout before it walks to the new monster. A step starts in the loadout of
-its first monster, so a loadout that cannot attack (a bow and no arrows) does not keep it
+spawns and before the fight starts, so no attack is cut short. On a slayer step that is also
+how a new task's loadout goes on: as its first monster spawns. A step starts in the loadout
+of its first monster, so a loadout that cannot attack (a bow and no arrows) does not keep it
 from starting when the rule names another one.
   - A loadout you pick by hand stays until a different monster comes. When the step starts
     again (the next round, Run from here, Start after a pause) its rules are applied again.
