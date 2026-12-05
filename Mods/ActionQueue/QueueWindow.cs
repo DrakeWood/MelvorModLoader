@@ -121,8 +121,12 @@ public sealed partial class QueueWindow
     readonly OptionButton _lanePick = new() { Visible = false }, _planLanePick = new() { Visible = false };
     readonly Button _laneButton = new() { Visible = false, CustomMinimumSize = new Vector2(120, 0) };
     readonly CheckBox _planSell = new() { Text = Lang.T("window.then_sell_them", "then sell them") };
+    /// <summary>"Make" counted in times the recipe is done (0.22.0): doubles come on top instead of ending the step early.</summary>
+    readonly CheckBox _planTimes = new() { Text = Lang.T("window.plan.times", "doubles don't count") };
+    /// <summary>"Materials follow what is missing" (0.22.0): the material steps work their number out again when their turn comes.</summary>
+    readonly CheckBox _planFollow = new() { Text = Lang.T("window.plan.follow", "recheck materials when each step starts"), ButtonPressed = true };
     /// <summary>The planner: every material from nothing (the bank not counted), for a queue that starts over.</summary>
-    readonly CheckBox _planAll = new() { Text = Lang.T("window.every_material", "every material") };
+    readonly CheckBox _planAll = new() { Text = Lang.T("window.every_material", "full round of materials (for loops)") };
     bool _planAllSet;
     /// <summary>The planner (0.20.0, asked on Nexus): with "Own in total", every step of the plan gets "only if the bank
     /// holds fewer than N [item]", so a round with enough in the bank skips the whole chain. Follows "start over" until clicked.</summary>
@@ -138,6 +142,8 @@ public sealed partial class QueueWindow
     // Editing a step in place: the form shows the step, and its button saves it back where it was.
     Button _addButton = null!;
     readonly Button _cancelEdit = new() { Text = Lang.T("window.cancel", "Cancel"), Visible = false };
+    /// <summary>Editing a plan step that follows what is missing (0.22.0): ticked it keeps doing so, unticked its number stays as set.</summary>
+    readonly CheckBox _editFollow = new() { Text = Lang.T("window.plan.follow_edit", "recheck when it starts"), Visible = false };
     Step? _editing;
 
     // "When the queue waits or ends, do": an action for the idle time.
@@ -146,6 +152,8 @@ public sealed partial class QueueWindow
     readonly Label _idleState = Style.Label("", Style.Muted, 12);
     readonly CheckBox _idleAlways = new() { Text = Lang.T("window.also_when_queue_not_running", "Also when the queue is not running") };
     readonly CheckBox _gameCreate = new() { Text = Lang.T("window.game_create_button_adds_queue", "The game's Create button adds to the queue") };
+    readonly Label _callBanner = Style.Label("", Style.Accent);
+    readonly CheckBox _countWorn = new() { Text = Lang.T("window.count_worn", "Equipped and toolbelt items count as in the bank") };
 
     // "Stop the whole queue when ...": the queue's own stop (0.12.0).
     readonly OptionButton _stopPick = new() { CustomMinimumSize = new Vector2(250, 0) };
@@ -171,7 +179,37 @@ public sealed partial class QueueWindow
     readonly VBoxContainer _stepForm = new(), _planForm = new() { Visible = false };
     readonly OptionButton _planKind = new() { CustomMinimumSize = new Vector2(132, 0) };
     readonly SpinBox _planAmount = new() { MinValue = 1, MaxValue = 100_000_000, Step = 1, Value = 100, CustomMinimumSize = new Vector2(120, 0), SelectAllOnFocus = true };
+    /// <summary>"Skill level" (0.22.0): the level to make the item until; shown in place of the amount.</summary>
+    readonly SpinBox _planLevel = new() { MinValue = 2, MaxValue = Queue.MaxStopLevel, Step = 1, Value = 99, CustomMinimumSize = new Vector2(90, 0), SelectAllOnFocus = true, Visible = false };
+    readonly Label _planOf = Style.Label(Lang.T("window.plan.of", "of"), Style.Muted);
+    /// <summary>"in batches of N" (0.22.0): the plan is added as one batch kept as a saved queue, run again until done.</summary>
+    /// <summary>"Add as" (0.22.0): the plan's steps in the queue; a saved queue run once by one step (a top-up); or batches.</summary>
+    readonly OptionButton _planAddAs = new();
+    readonly SpinBox _planBatchSize = new() { MinValue = 1, MaxValue = 1_000_000, Step = 1, Value = 50, CustomMinimumSize = new Vector2(90, 0), SelectAllOnFocus = true };
+    bool PlanBatches => _planAddAs.Selected == 2;
+    bool PlanAsQueue => _planAddAs.Selected == 1;
     readonly PickList<Item> _planPick = new(Lang.T("window.choose_item_plan", "Choose an item to plan"), s_theme);
+    /// <summary>"Make with" (0.22.0): the best way, or the animal, recipe or chest the player picks for the item itself.</summary>
+    readonly OptionButton _planVia = new() { CustomMinimumSize = new Vector2(260, 0), FitToLongestItem = false, ClipText = true };
+    readonly List<string> _planViaKeys = new();
+    Label _planViaLabel = null!;
+    string _planViaFor = "";
+    /// <summary>The item list holds only items with an unfinished mastery task ("Mastery task", 0.22.0).</summary>
+    bool _planPickTasks;
+    /// <summary>The ways picked for materials by a click on a plan's step (0.22.0): item id to a maker's key.</summary>
+    readonly Dictionary<string, string> _planWays = new();
+    PopupMenu _planWayMenu = null!;
+    string _planWayItem = "";
+    readonly List<string> _planWayKeys = new();
+    /// <summary>The planner's third kind (0.22.0): until a mastery task of the item's recipe is complete.</summary>
+    readonly PickList<string> _planTask = new(Lang.T("window.choose_mastery_task", "Choose a mastery task"), s_theme);
+    string _planTasksFor = "";
+    /// <summary>The plan's item list is to be made again (another kind was picked).</summary>
+    bool _planListStale;
+    /// <summary>The item the material ways in <see cref="_planWays"/> were picked for.</summary>
+    string _planWaysItem = "";
+    /// <summary>The item (and skill) the level box was last set for.</summary>
+    string _planLevelFor = "";
     readonly Label _planNote = Style.Label("", Style.Muted, 12);
     readonly Button _planAdd = new() { Text = Lang.T("window.add_these_steps_queue", "Add these steps to the queue") };
     Tree _planTable = null!;
@@ -197,6 +235,9 @@ public sealed partial class QueueWindow
     Game? _game;
     List<(GameEntity Entity, ActionComponent Action)> _skills = new();
     List<Item> _items = new();
+    /// <summary>The item list's full entries, and whether it shows only what can be opened now (an Open step).</summary>
+    List<PickEntry<Item>> _itemEntries = new();
+    bool _itemOpenOnly;
     /// <summary>The level goal's choices: the key a goal keeps, the words shown, the name saved with it (0.18.0: also techniques).</summary>
     List<string> _levelSkills = new(), _levelLabels = new(), _levelNames = new();
     bool _syncing;
@@ -330,7 +371,7 @@ public sealed partial class QueueWindow
         var what = new HBoxContainer();
         what.AddThemeConstantOverride("separation", 10);
         what.AddChild(Fixed(Lang.T("window.label.do", "Do"), 50));
-        _skillPick.ItemSelected += _ => { FillKinds(_untilPick, withStops: true); FillOrKinds(); FillTargets(null); UntilChanged(); };
+        _skillPick.ItemSelected += _ => { FillKinds(_untilPick, withStops: true); FillOrKinds(); FillTargets(null); UntilChanged(); FoodStopByDefault(); };
         _target.Picked += _ =>
         {
             if (Pseudo) { UntilChanged(); return; }
@@ -402,7 +443,7 @@ public sealed partial class QueueWindow
         until.AddChild(_foodSkill);
         until.AddChild(_pseudoNote);
         _orBox.TooltipText = Lang.F("window.goal.or_tip", "Give the step more goals (up to {most}, \"+ or\" adds one): it is over when any one is reached\n(e.g. until a Gold Topaz Ring is in the bank, or until 780 Salmon are used up).", ("most", Step.MostGoals));
-        _orBox.Toggled += on => { if (!on) _orCount = 1; UntilChanged(); };
+        _orBox.Toggled += on => { if (!on) _orCount = 1; UntilChanged(); FoodRowGone(); };
         until.AddChild(_orBox);
         until.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         OfferLanes(LanesOffered());
@@ -415,6 +456,8 @@ public sealed partial class QueueWindow
         until.AddChild(_addButton);
         _cancelEdit.TooltipText = Lang.T("window.stop_editing_step_stays_as", "Stop editing: the step stays as it was.");
         _cancelEdit.Pressed += () => { EndEdit(); Say(Lang.T("window.nothing_was_changed", "Nothing was changed.")); };
+        _editFollow.TooltipText = Lang.T("window.plan.follow_edit_tip", "Recount what is still needed when this step starts.\n- Untick to keep the number set here.");
+        until.AddChild(_editFollow);
         until.AddChild(_cancelEdit);
         _stepForm.AddChild(until);
         // -- the other goals, under the first (0.15.0: up to three rows, "+ or" adds one)
@@ -426,7 +469,7 @@ public sealed partial class QueueWindow
             orLabel.CustomMinimumSize = new Vector2(50, 0);
             row.Row.AddChild(orLabel);
             FillKinds(row.Pick, withStops: false);
-            row.Pick.ItemSelected += _ => { OrChanged(row); FillTasks(); FillTools(); };
+            row.Pick.ItemSelected += _ => { OrChanged(row); FillTasks(); FillTools(); FoodRowGone(); };
             row.Row.AddChild(row.Pick);
             row.Row.AddChild(row.Amount);
             row.Item.Control.CustomMinimumSize = new Vector2(280, 0);
@@ -451,7 +494,7 @@ public sealed partial class QueueWindow
             };
             row.Row.AddChild(row.More);
             row.Less.TooltipText = Lang.T("window.goal.remove_tip", "Takes this goal away.");
-            row.Less.Pressed += () => { _orCount = Math.Max(1, _orCount - 1); ShowOrRows(); };
+            row.Less.Pressed += () => { _orCount = Math.Max(1, _orCount - 1); ShowOrRows(); FoodRowGone(); };
             row.Row.AddChild(row.Less);
             _stepForm.AddChild(row.Row);
         }
@@ -530,6 +573,10 @@ public sealed partial class QueueWindow
         _stepMenu = new PopupMenu { Theme = s_theme };
         BuildStepMenu();
         _table.AddChild(_stepMenu);
+        // (0.22.0) while a called queue runs: which queue it runs for, and where that one goes on afterwards
+        _callBanner.Visible = false;
+        body.AddChild(_callBanner);
+        body.MoveChild(_callBanner, _table.GetIndex());
         body.AddChild(_table);
 
         // -- the idle action
@@ -558,6 +605,9 @@ public sealed partial class QueueWindow
         _gameCreate.TooltipText = Lang.T("window.smithing_crafting_fletching_runecrafting_beastcrafting", "ON: on the Smithing, Crafting, Fletching, Runecrafting, Beastcrafting, Cooking and Herblore pages,\nthe game's Create button (it then reads \"Add to queue\") puts the recipe at the end of the queue, with the\nstop option you chose there. With nothing left in the queue, it starts the recipe through the queue.\nThe \"+ Queue\" button next to it always adds to the queue, even when you lack the materials yet.");
         _gameCreate.Toggled += on => { if (!_syncing) Queue.SetGameCreate(on); };
         optionRow.AddChild(_gameCreate);
+        _countWorn.TooltipText = Lang.T("window.count_worn_tip", "Count equipped and toolbelt items as if they were in the bank.\n- For \"until / only if the bank holds\" and the queue's stop.");
+        _countWorn.Toggled += on => { if (!_syncing) Queue.SetCountWorn(on); };
+        optionRow.AddChild(_countWorn);
         // "Remove finished" (0.20.0) sits at the right of this row, above "Remove all": the button row below is full at
         // the window's normal width.
         optionRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
@@ -685,34 +735,75 @@ public sealed partial class QueueWindow
         row.AddThemeConstantOverride("separation", 10);
         _planKind.AddItem(Lang.T("window.plan.make", "Make"));
         _planKind.AddItem(Lang.T("window.own_total", "Own in total"));
-        _planKind.TooltipText = Lang.T("window.make_many_more_than_you", "Make: this many more than you have now.\nOwn in total: until the bank holds this many (what you already have counts).");
-        _planKind.ItemSelected += _ => { _planShown = ""; Replan(); };
+        _planKind.AddItem(Lang.T("window.plan.task", "Mastery task"));
+        _planKind.AddItem(Lang.T("window.plan.use_up", "Use up"));
+        _planKind.AddItem(Lang.T("window.plan.level", "Skill level"));
+        _planKind.TooltipText = Lang.T("window.make_many_more_than_you", "MAKE: N more than you have now.\nOWN IN TOTAL: until the bank holds N.")
+            + "\n" + Lang.T("window.plan.task_tip", "MASTERY TASK: until a mastery task (or a recipe unlock) is done; doubling is not counted.")
+            + "\n" + Lang.T("window.plan.use_up_tip", "USE UP: use up N of the item, gathering what is missing first.")
+            + "\n" + Lang.T("window.plan.level_tip", "SKILL LEVEL: until its skill reaches the level, counting from where earlier steps leave it.");
+        // (another kind: the task list and the item list are made again, so they show the counts of now)
+        _planKind.ItemSelected += _ => { _planShown = ""; _planTasksFor = ""; _planListStale = true; Replan(); };
         row.AddChild(_planKind);
         _planAmount.ValueChanged += _ => Replan();
         row.AddChild(_planAmount);
-        row.AddChild(Style.Label(Lang.T("window.plan.of", "of"), Style.Muted));
+        _planLevel.ValueChanged += _ => Replan();
+        row.AddChild(_planLevel);
+        row.AddChild(_planOf);
         _planPick.Control.TooltipText = Lang.T("window.every_item_one_your_skills", "Every item one of your skills can make or gather. Click and type to search.");
         _planPick.Control.CustomMinimumSize = new Vector2(340, 0);
         _planPick.Picked += _ => { _planShown = ""; Replan(); };
         row.AddChild(_planPick.Control);
+        _planTask.Control.CustomMinimumSize = new Vector2(300, 0);
+        _planTask.Control.Visible = false;
+        _planTask.Picked += _ => { _planShown = ""; Replan(); };
+        row.AddChild(_planTask.Control);
         row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         StyleBoxFlat go = Style.Box(Style.GoodDim, 5, Style.Good, 1, 12, 5);
         _planAdd.AddThemeStyleboxOverride("normal", go);
         _planAdd.AddThemeStyleboxOverride("hover", Style.Box(new Color(0.16f, 0.38f, 0.23f), 5, Style.Good, 1, 12, 5));
         _planAdd.Pressed += AddPlan;
-        _planSell.TooltipText = Lang.T("window.adds_last_step_sells_what", "Adds a last step that sells what the plan made (with \"Make\", what you had before is kept).");
-        _planAll.TooltipText = Lang.T("window.ticked_bank_not_counted_every", "Ticked: the bank is not counted. Every material gets its step, for the whole amount, so a queue that\nstarts over makes one round's worth each time (nothing is skipped and no surplus piles up).\nUnticked: what the bank already holds is used, and only what is missing is made.\nTicked by itself while \"Start over at the end\" is on.");
+        _planSell.TooltipText = Lang.T("window.adds_last_step_sells_what", "Sells what the plan made, as a last step.\n- With Make, what you had before is kept.")
+            + "\n" + Lang.T("window.plan.sell_anvil_tip", "- Sacrificial Anvil or Astral Offerings unlocked: offered that way instead of sold.");
+        _planAll.TooltipText = Lang.T("window.ticked_bank_not_counted_every", "For loops (\"Start over\" on): every material is topped up to one round's worth each round.\n- Replaces what the last round used; nothing piles up.\n- Ticks itself while \"Start over\" is on.");
         _planAll.Toggled += _ => { _planAllSet = true; _planShown = ""; Replan(); };
-        _planSkip.TooltipText = Lang.T("window.plan.skip_enough_tip", "Ticked: every step of this plan gets \"only if the bank holds fewer than N\" of the item. A round in which the bank\nalready holds N then takes none of the chain: no ore is mined for bars nobody needs.\nEach step is looked at when its turn comes, and one that has started carries on. A sale at the end is not skipped.\nA round in which nothing in the queue is taken ends the queue. Only with \"Own in total\". Ticked by itself while \"Start over at the end\" is on.");
+        _planSkip.TooltipText = Lang.T("window.plan.skip_enough_tip", "Skips the whole chain while the bank already holds N.\n- No ore mined for daggers you already have.\n- Own in total only. Ticks itself while \"Start over\" is on.");
         _planSkip.Toggled += _ => { _planSkipSet = true; _planShown = ""; Replan(); };
         row.AddChild(_planLanePick);
         row.AddChild(_planAdd);
         _planForm.AddChild(row);
         var options = new HBoxContainer();
         options.AddThemeConstantOverride("separation", 18);
+        var via = new HBoxContainer();
+        via.AddThemeConstantOverride("separation", 6);
+        _planViaLabel = Style.Label(Lang.T("window.plan.made_with", "made with"), Style.Muted);
+        via.AddChild(_planViaLabel);
+        _planVia.TooltipText = Lang.T("window.plan.made_with_tip", "Where the item itself comes from.\n- The top entry is the planner's own pick.");
+        _planVia.ItemSelected += _ => { _planShown = ""; Replan(); };
+        via.AddChild(_planVia);
+        options.AddChild(via);
         options.AddChild(_planAll);
         options.AddChild(_planSkip);
         options.AddChild(_planSell);
+        _planTimes.TooltipText = Lang.T("window.plan.times_tip", "Counts crafts, not items: the recipe is done N times.\n- Doubles come on top instead of ending the step early.");
+        _planTimes.Toggled += _ => { _planShown = ""; Replan(); };
+        options.AddChild(_planTimes);
+        _planFollow.TooltipText = Lang.T("window.plan.follow_tip", "Each material step recounts what is still needed when it starts.\n- Covers items made by hand or used by other steps meanwhile.\n- Untick to fix the numbers now.");
+        options.AddChild(_planFollow);
+        var batches = new HBoxContainer();
+        batches.AddThemeConstantOverride("separation", 4);
+        batches.AddChild(Style.Label(Lang.T("window.plan.add_as", "add as"), Style.Muted));
+        _planAddAs.AddItem(Lang.T("window.plan.add_as_steps", "steps"));
+        _planAddAs.AddItem(Lang.T("window.plan.add_as_queue", "a saved queue"));
+        _planAddAs.AddItem(Lang.T("window.plan.batches", "batches of"));
+        _planAddAs.TooltipText = Lang.T("window.plan.add_as_tip", "STEPS: the plan's steps go into the queue.")
+            + "\n" + Lang.T("window.plan.add_as_queue_tip", "A SAVED QUEUE: a reusable top-up. The plan is saved as its own queue, and the queue gets one\nstep that runs it, only if the bank holds fewer than the number. Each run makes only what is missing\nand equips the item at the end when it can be equipped.")
+            + "\n" + Lang.T("window.plan.batches_tip", "BATCHES: make it in batches instead of all at once.\n- No gathering tons of materials before the item you care about.\n- Same end result; stopping early leaves finished items.");
+        _planAddAs.ItemSelected += _ => { _planShown = ""; Replan(); };
+        _planBatchSize.ValueChanged += _ => { _planShown = ""; Replan(); };
+        batches.AddChild(_planAddAs);
+        batches.AddChild(_planBatchSize);
+        options.AddChild(batches);
         _planForm.AddChild(options);
 
         _planTable = new Tree
@@ -727,6 +818,11 @@ public sealed partial class QueueWindow
             _planTable.SetColumnTitleAlignment(c, HorizontalAlignment.Left);
             _planTable.SetColumnExpand(c, c is 0 or 1);
         }
+        // A click on a step (or a line to bring yourself): the other ways to get that item (0.22.0).
+        _planWayMenu = new PopupMenu { Theme = s_theme };
+        _planWayMenu.IdPressed += id => PickPlanWay((int)id);
+        _planTable.AddChild(_planWayMenu);
+        _planTable.ItemMouseSelected += (position, _) => ShowPlanWays(position);
         _planTable.SetColumnCustomMinimumWidth(2, 130);
         _planTable.SetColumnCustomMinimumWidth(3, 130);
         _planForm.AddChild(_planTable);
@@ -1264,7 +1360,7 @@ public sealed partial class QueueWindow
             _usedUp = Queue.UsedUpToolbeltItems(game);
             _skills = Targets.Skills(game);
             FillLevelChoices(game);
-            Fill(_skillPick, _skills.Select(s => s.Entity.DisplayName.Text).Append(SellChoice).Append(EquipChoice).Append(SwitchChoice));
+            Fill(_skillPick, _skills.Select(s => s.Entity.DisplayName.Text).Append(SellChoice).Append(EquipChoice).Append(SwitchChoice).Append(OpenChoice).Append(CallChoice));
             Fill(_idleSkill, _skills.Select(s => s.Entity.DisplayName.Text).Prepend(Lang.T("window.nothing", "Nothing")));
             // the skills that eat food: the fight first, as the game's own bank lists them
             _foodSkill.Clear();
@@ -1294,7 +1390,9 @@ public sealed partial class QueueWindow
         // One Style's rare items come and go while the game runs (only the ones the character owns are listed).
         _items = Rares.ItemList(game);
         List<PickEntry<Item>> itemEntries = Rares.Describe(Catalog.Items(game, _items));
-        _item.SetEntries(itemEntries);
+        _itemEntries = itemEntries;
+        _itemOpenOnly = Opening;
+        _item.SetEntries(OpenOnly(itemEntries, _itemOpenOnly));
         foreach (GoalRow r in _ors) r.Item.SetEntries(itemEntries, r.Item.SelectedKey);
         _stopItem.SetEntries(itemEntries, _stopItem.SelectedKey);
         _ifItem.SetEntries(itemEntries);   // (no key: a choice this game lacks, kept from an edited step, stays shown)
@@ -1310,6 +1408,8 @@ public sealed partial class QueueWindow
         _stopTasksFilled = false;
         _tasksStale = true;
         _planPick.SetEntries(Catalog.Items(game, _makeable));
+        _planPickTasks = false;
+        _planTasksFor = "";
         UntilChanged();
         Repaint();
         Pulse();
@@ -1375,7 +1475,7 @@ public sealed partial class QueueWindow
 
     public void Hide()
     {
-        foreach (var pick in new Action[] { _target.Close, _item.Close, _idleTarget.Close, _planPick.Close, _stopItem.Close, _taskPick.Close, _stopTask.Close, _ifItem.Close, _ifThan.Close }) pick();
+        foreach (var pick in new Action[] { _target.Close, _item.Close, _idleTarget.Close, _planPick.Close, _planTask.Close, _stopItem.Close, _taskPick.Close, _stopTask.Close, _ifItem.Close, _ifThan.Close }) pick();
         foreach (GoalRow r in _ors) { r.Item.Close(); r.Task.Close(); }
         // closed with the mouse button still down on the title bar, a grip or a column handle: that drag is over
         _dragging = false;
@@ -1821,6 +1921,8 @@ public sealed partial class QueueWindow
             _quickNames.Add(name);
         }
         int at = Queue.Name == "" ? 0 : _quickNames.IndexOf(Queue.Name);
+        // A queue run by another one (0.22.0): where it goes back to when it ends.
+        if (at >= 0 && Queue.CalledBy != "") _quick.SetItemText(at, Lang.F("window.queue_called", "{queue}  (then back to '{parent}')", ("queue", _quick.GetItemText(at)), ("parent", Queue.CalledBy)));
         if (at >= 0) _quick.Select(at);
         _syncing = false;
     }
@@ -1845,10 +1947,34 @@ public sealed partial class QueueWindow
     void Replan()
     {
         if (_game == null || !_planForm.Visible) return;
+        // "Mastery task" lists only the items that have an unfinished task to work to (0.22.0); the other kinds every item.
+        if ((_planKind.Selected == 2) != _planPickTasks || _planListStale)
+        {
+            _planListStale = false;
+            _planPickTasks = _planKind.Selected == 2;
+            string? keep = _planPick.SelectedKey;
+            List<PickEntry<Item>> entries = Catalog.Items(_game, _planPickTasks ? Planner.TaskItems(_game) : _makeable);
+            _planPick.SetEntries(entries, entries.Any(e => e.Key == keep) ? keep : null);
+        }
         Item? item = _planPick.Selected?.Value;
         int lane = NewLane;
         if (!_planAllSet) _planAll.SetPressedNoSignal(Queue.LaneRepeats(lane));   // follows "start over" (of this lane) until the player ticks it
-        _planSkip.Visible = _planKind.Selected == 1;   // only "Own in total" has a number the bank can already hold
+        _planSkip.Visible = _planKind.Selected == 1 && !PlanAsQueue;   // only "Own in total" has a number the bank can already hold (a saved queue's run step checks it itself)
+        bool byTask = _planKind.Selected == 2, useUp = _planKind.Selected == 3;
+        _planSell.Visible = !useUp;
+        _planTimes.Visible = _planKind.Selected == 0;   // only "Make" counts on top of what is there
+        // (with "full round of materials" only where the plan has an end to work back from: not a round of "Make")
+        // (batches: not for "Use up" nor "doubles don't count"; a batch always plans every material, and works itself out each time)
+        _planBatchSize.Visible = PlanBatches;
+        // (a saved queue rechecks every material each run, and a batch plans its own round: neither needs these)
+        _planAll.Visible = !PlanBatches && !PlanAsQueue;
+        _planFollow.Visible = !PlanBatches && !PlanAsQueue && !useUp && !(_planTimes.Visible && _planTimes.ButtonPressed);
+        bool byLevel = _planKind.Selected == 4;
+        if (!byLevel) _planLevelFor = "";
+        _planAmount.Visible = !byTask && !byLevel;
+        _planLevel.Visible = byLevel;
+        _planOf.Text = byLevel ? Lang.T("window.plan.with", "with") : Lang.T("window.plan.of", "of");
+        _planTask.Control.Visible = byTask;
         if (!_planSkipSet) _planSkip.SetPressedNoSignal(Queue.LaneRepeats(lane));
         if (item == null)
         {
@@ -1858,8 +1984,42 @@ public sealed partial class QueueWindow
         }
         // In lanes, what other lanes will make is not counted: they run at the same time, not before.
         IEnumerable<Step> before = Queue.LaneMode || lane > 1 ? Queue.Steps.Where(st => Math.Clamp(st.Lane, 1, Queue.MaxLanes) == lane) : Queue.Steps;
-        PlanResult plan = _plan = Planner.Compute(_game, item, (long)_planAmount.Value, before.ToList(), more: _planKind.Selected == 0, everything: _planAll.ButtonPressed);
-        string shown = item.Id + "|" + lane + "|" + plan.Own + "|" + plan.More + "|" + plan.Everything + "|" + PlanSkips + "|" + plan.Problem + "|" + string.Join(";", plan.Steps.Concat(plan.Supply).Concat(plan.Covered)
+        FillPlanVia(item, useUp, byLevel);
+        // "made with" only when there is a choice, and not for a mastery task (that is made the way the task counts)
+        _planVia.GetParent<Control>().Visible = !byTask && _planViaKeys.Count > 1;
+        // (Skill level: the way shown is the way taken, also the first one, as it decides which skill it is: Teak Logs
+        // to Woodcutting 89 or to Firemaking 45)
+        string? viaKey = _planVia.GetParent<Control>().Visible && (_planVia.Selected > 0 || byLevel && _planVia.Selected == 0) ? _planViaKeys[_planVia.Selected] : null;
+        // "Skill level": the box starts at that way's skill level + 1, each time another item or way is picked
+        if (byLevel && _game != null && _planLevelFor != item.Id + "|" + viaKey)
+        {
+            _planLevelFor = item.Id + "|" + viaKey;
+            if (Planner.SkillLevelFor(_game, item, viaKey) is { } at) _planLevel.SetValueNoSignal(Math.Clamp(at.Level + 1, _planLevel.MinValue, at.Cap));
+        }
+        Mastery.Task? task = null;
+        Planner.Checkpoint? unlock = null;
+        if (byTask)
+        {
+            FillPlanTasks(item);
+            string? taskKey = _planTask.SelectedKey;
+            // (an unlock checkpoint of a locked recipe sits in the same list, 0.22.0)
+            if (taskKey is { Length: > 0 } && taskKey.StartsWith("unlock|", StringComparison.Ordinal))
+                unlock = Planner.Checkpoints(_game).FirstOrDefault(c => c.Key == taskKey);
+            else task = taskKey is { Length: > 0 } taskId ? Mastery.Find(taskId) : null;
+            if (task == null && unlock == null)
+            {
+                _plan = null;
+                DrawPlan("notask|" + item.Id, () => { _planNote.Text = _planTask.VisibleKeys.Count == 0
+                    ? Lang.F("window.plan.no_task", "No mastery task counts the recipe for {item}.", ("item", item.DisplayName.GetPluralText(2)))
+                    : Lang.T("window.plan.pick_task", "Pick the mastery task to work to."); });
+                return;
+            }
+        }
+        PlanResult plan = _plan = Planner.Compute(_game, item, unlock?.Left ?? (long)_planAmount.Value, before.ToList(), more: _planKind.Selected == 0 || unlock != null, everything: PlanAsQueue || _planAll.ButtonPressed && !PlanBatches, via: viaKey, task: task,
+            byTimes: _planTimes.Visible && _planTimes.ButtonPressed, ways: _planWays.Count > 0 ? new Dictionary<string, string>(_planWays) : null, useUp: useUp,
+            toLevel: byLevel ? (int)_planLevel.Value : 0);
+        if (unlock != null) plan.Unlock = unlock.Text;
+        string shown = item.Id + "|" + useUp + "|" + plan.Level + "|" + PlanBatches + "|" + PlanAsQueue + "|" + _planBatchSize.Value + "|" + viaKey + "|" + string.Join(",", _planWays.Select(w => w.Key + "=" + w.Value)) + "|" + task?.Id + "|" + plan.ByTimes + "|" + plan.Times + "|" + lane + "|" + plan.Own + "|" + plan.More + "|" + plan.Everything + "|" + PlanSkips + "|" + plan.Problem + "|" + string.Join(";", plan.Steps.Concat(plan.Supply).Concat(plan.Covered)
             .Select(l => $"{l.Item.Id},{l.Maker?.Target.Id},{l.Need},{l.Have},{l.Actions},{l.Seconds:0},{l.Problem}"));
         DrawPlan(shown, () =>
         {
@@ -1868,10 +2028,32 @@ public sealed partial class QueueWindow
             foreach (PlanLine line in plan.Steps)
             {
                 TreeItem row = _planTable.CreateItem(root);
-                row.SetText(0, $"{++number}.  {line.Maker!.Name}");
-                row.SetText(1, $"{line.Need:N0} {line.ItemName}");
-                row.SetText(2, line.Have.ToString("N0"));
-                row.SetText(3, line.Maker.Seconds > 0 ? Planner.Time(line.Seconds) : Lang.T("window.cannot_told", "cannot be told"));
+                // (0.22.0) a material with more than one way to get it says so on the row, not only in its tooltip
+                bool canPick = !line.Bonus && !line.Consumes && (line.Item != plan.Item || plan.UseUp);
+                int ways = canPick && _game != null ? Planner.WaysTo(_game, line.Item, material: true).Count : 0;
+                row.SetText(0, $"{++number}.  {Queue.ShownName(line.Maker!.Name)}" + (_planWays.ContainsKey(line.Item.Id) ? "  *" : "")
+                    + (ways > 1 ? "   " + Lang.P("window.plan.ways_hint", ways, "({count} way: click to change)", "({count} ways: click to change)") : ""));
+                if (line.Consumes) row.SetText(1, plan.Level > 0 && plan.XpUnknown ? Lang.F("window.plan.level_until", "until {skill} level {level}", ("skill", plan.Skill), ("level", plan.Level))
+                    : plan.Level > 0 ? Lang.P("window.plan.level_times", plan.Times, "about {count:N0} time, until {skill} level {level}", "about {count:N0} times, until {skill} level {level}", ("skill", plan.Skill), ("level", plan.Level))
+                    : plan.Task != null ? Lang.P("window.plan.task_actions", plan.Times, "{count:N0} more time, until the task is complete", "{count:N0} more times, until the task is complete")
+                    : Lang.F("window.plan.use_up_line", "use up {count:N0} {item}", ("count", plan.Asked), ("item", line.ItemName)));
+                if (canPick)
+                {
+                    row.SetMetadata(0, line.Item.Id);
+                    row.SetTooltipText(0, Lang.T("window.plan.way_tip", "Click to get it another way (tree, animal, fight, chest...)."));
+                }
+                // (a line that uses the item up has its words set above)
+                if (!line.Consumes) row.SetText(1, line.Bonus ? Lang.F("window.plan.if_any", "{item}, if there are any inside", ("item", line.ItemName))
+                    : plan.Task is { CountsItems: true } && line.Item == plan.Item && !plan.UseUp ? Lang.F("window.plan.task_items", "{count:N0} more {item}, until the task is complete", ("count", plan.Times), ("item", line.ItemName))
+                    : plan.Task != null && line.Item == plan.Item && !plan.UseUp ? Lang.P("window.plan.task_actions", plan.Times, "{count:N0} more time, until the task is complete", "{count:N0} more times, until the task is complete")
+                    : plan.ByTimes && line.Item == plan.Item && !plan.UseUp ? Lang.P("window.plan.times_made", plan.Times, "made {count:N0} more time (doubles on top)", "made {count:N0} more times (doubles on top)")
+                    : plan.Unlock != null && line.Item == plan.Item && !plan.UseUp ? Lang.F("window.plan.unlock_items", "{count:N0} more {item}, until it unlocks", ("count", line.Missing), ("item", line.ItemName))
+                    : plan.Level > 0 && plan.XpUnknown && line.Item == plan.Item && !plan.UseUp ? Lang.F("window.plan.level_until", "until {skill} level {level}", ("skill", plan.Skill), ("level", plan.Level))
+                    : plan.Level > 0 && line.Item == plan.Item && !plan.UseUp ? Lang.P("window.plan.level_times", plan.Times, "about {count:N0} time, until {skill} level {level}", "about {count:N0} times, until {skill} level {level}", ("skill", plan.Skill), ("level", plan.Level))
+                    : $"{line.Need:N0} {line.ItemName}");
+                row.SetText(2, line.Bonus ? "-" : line.Have.ToString("N0"));
+                row.SetText(3, line.Maker.Opens ? Lang.T("window.plan.at_once", "at once") : line.Maker.Seconds > 0 ? Planner.Time(line.Seconds) : Lang.T("window.cannot_told", "cannot be told"));
+                if (line.Bonus) row.SetTooltipText(1, Lang.T("window.plan.bonus_tip", "Opens the chests or nests the step before brings back.\n- What is inside is a bonus; the plan does not count on it."));
                 row.SetCustomColor(2, Style.Muted);
                 row.SetCustomColor(3, Style.Muted);
                 if (line.Problem != "")
@@ -1895,7 +2077,13 @@ public sealed partial class QueueWindow
             foreach (PlanLine line in plan.Supply)
             {
                 TreeItem row = _planTable.CreateItem(root);
-                row.SetText(0, line.Problem != "" ? Lang.T("window.bring_yourself_recipe_still_locked", "Bring yourself (its recipe is still locked)") : Lang.T("window.bring_yourself_no_skill_queue", "Bring yourself (no skill on the queue makes it)"));
+                row.SetMetadata(0, line.Item.Id);   // (a click: maybe a fight or a chest gets it)
+                row.SetText(0, line.Loop ? Lang.T("window.plan.loop", "Have it in the bank first (an earlier step needs it)")
+                    : line.Problem != "" ? Lang.T("window.bring_yourself_recipe_still_locked", "Bring yourself (its recipe is still locked)") : Lang.T("window.bring_yourself_no_skill_queue", "Bring yourself (no skill on the queue makes it)"));
+                // (a fight or a chest may still get it: say so on the row)
+                int supplyWays = _game != null ? Planner.WaysTo(_game, line.Item, material: true).Count : 0;
+                if (supplyWays > 0) row.SetText(0, row.GetText(0) + "   " + Lang.P("window.plan.ways_hint", supplyWays, "({count} way: click to change)", "({count} ways: click to change)"));
+                if (line.Loop) for (int c = 0; c < 4; c++) row.SetTooltipText(c, Lang.F("window.plan.loop_tip", "An earlier step already uses {item}: have this many in the bank before starting.", ("item", line.ItemName)));
                 if (line.Problem != "") for (int c = 0; c < 4; c++) row.SetTooltipText(c, Lang.F("window.plan.locked", "Locked for now: {why}.", ("why", line.Problem)));
                 row.SetText(1, $"{line.Need:N0} {line.ItemName}");
                 row.SetText(2, line.Have.ToString("N0"));
@@ -1911,9 +2099,130 @@ public sealed partial class QueueWindow
                 row.SetCustomColor(1, Style.Accent);
                 row.SetSelectable(0, false); row.SetSelectable(1, false); row.SetSelectable(2, false); row.SetSelectable(3, false);
             }
-            _planNote.Text = _planNote.TooltipText = PlanSummary(plan, PlanSkips);   // (the line is clipped when long: all of it in the tooltip)
+            _planNote.Text = _planNote.TooltipText = PlanSummary(plan, PlanSkips)
+                + (PlanBatches && plan.Problem == "" ? Lang.F("window.plan.batches_note", "  Added in batches of {batch:N0}, run again until done.", ("batch", (long)_planBatchSize.Value)) : "")
+                + (PlanAsQueue && plan.Problem == "" ? Lang.T("window.plan.queue_note", "  Added as a saved queue, run by one step.") : "");   // (the line is clipped when long: all of it in the tooltip)
         });
         _planAdd.Disabled = plan.Steps.Count == 0;
+    }
+
+    /// <summary>The mastery tasks the item's recipe counts for (0.22.0), filled again when the item changes; the first unfinished one is picked.</summary>
+    void FillPlanTasks(Item item)
+    {
+        if (_game == null || _planTasksFor == item.Id) return;
+        _planTasksFor = item.Id;
+        var entries = new List<PickEntry<string>>();
+        string first = "";
+        foreach (Mastery.Task t in Planner.TasksFor(_game, item))
+        {
+            string progress = Mastery.ProgressText(t);
+            if (first == "" && !t.Done) first = t.Id;
+            entries.Add(new PickEntry<string>(t.Id, t.Text, t.Id, Group: t.Skill, Subgroup: "", Hint: $"{t.Tier}: {progress}",
+                Tooltip: $"{t.Skill}, {t.Tier}: {t.Text}  ({progress})", Muted: t.Done, Keywords: $"{t.Skill} {t.Tier}"));
+        }
+        // Unlock checkpoints (0.22.0): a locked recipe that needs so many of this item gained first.
+        foreach (Planner.Checkpoint c in Planner.Checkpoints(_game).Where(c => c.Item == item))
+        {
+            if (first == "") first = c.Key;
+            string group = Lang.F("window.plan.unlocks_group", "{skill} unlocks", ("skill", c.Skill));
+            entries.Add(new PickEntry<string>(c.Key, c.Text, c.Key, Group: group, Subgroup: "", Hint: c.Progress,
+                Tooltip: $"{c.Text}  ({c.Progress})", Muted: false, Keywords: $"{c.Skill} unlock"));
+        }
+        _planTask.SetEntries(entries, first);
+    }
+
+    /// <summary>For tests: plan to a mastery task of the item ("" for its first unfinished one).</summary>
+    public PlanResult? PlanTaskFor(string itemId, string taskId = "")
+    {
+        _planMode.ButtonPressed = true;
+        _planKind.Select(2);
+        if (!_planPick.Select(itemId)) return null;
+        _planShown = "";
+        Replan();
+        if (taskId != "" && !_planTask.Select(taskId)) return null;
+        _planShown = "";
+        Replan();
+        return _plan;
+    }
+
+    /// <summary>A click on a plan's line (0.22.0): its item's other ways, the one in use ticked; none when there is no choice.</summary>
+    void ShowPlanWays(Vector2 position)
+    {
+        if (_game == null || _planTable.GetSelected()?.GetMetadata(0).AsString() is not { Length: > 0 } id) return;
+        Item? item = _game.Data.GetDataRegistryOutput<Item>().GetAllObjects().FirstOrDefault(i => i.Id == id);
+        if (item == null) return;
+        List<Maker> ways = Planner.WaysTo(_game, item, material: true);
+        if (ways.Count == 0) return;
+        _planWayItem = id;
+        _planWayKeys.Clear();
+        _planWayMenu.Clear();
+        _planWayMenu.AddCheckItem(Lang.T("window.plan.way_own", "the plan's own choice"), 0);
+        _planWayMenu.SetItemChecked(0, !_planWays.ContainsKey(id));
+        foreach (Maker m in ways)
+        {
+            if (_planWayKeys.Contains(m.Key)) continue;
+            _planWayKeys.Add(m.Key);
+            _planWayMenu.AddCheckItem(Queue.ShownName(m.Name), _planWayKeys.Count);
+            _planWayMenu.SetItemChecked(_planWayKeys.Count, _planWays.TryGetValue(id, out string? key) && key == m.Key);
+        }
+        _planWayMenu.Popup(new Rect2I((Vector2I)(_planTable.GetScreenPosition() + position), Vector2I.Zero));
+    }
+
+    void PickPlanWay(int id)
+    {
+        if (_planWayItem == "") return;
+        if (id <= 0 || id > _planWayKeys.Count) _planWays.Remove(_planWayItem);
+        else _planWays[_planWayItem] = _planWayKeys[id - 1];
+        _planShown = "";
+        Replan();
+    }
+
+    /// <summary>For tests: pick a way for a material of the plan shown (a maker's key; "" for the plan's own choice).</summary>
+    public void PickMaterialWay(string itemId, string key)
+    {
+        if (key == "") _planWays.Remove(itemId); else _planWays[itemId] = key;
+        _planShown = "";
+        Replan();
+    }
+
+    /// <summary>"Make with": the ways to get the item, filled again only when the item changes (a pick is kept meanwhile).</summary>
+    /// <param name="useUp">"Use up" (0.22.0): the list is what uses the item ("used by"), not what makes it.</param>
+    void FillPlanVia(Item item, bool useUp = false, bool byLevel = false)
+    {
+        string forNow = item.Id + (useUp ? "|use" : "") + (byLevel ? "|level" : "");
+        if (_game == null || _planViaFor == forNow) return;
+        _planViaFor = forNow;
+        // (another item: the ways picked for the last one's materials do not carry over; Make and Use up of the same item keep them)
+        if (_planWaysItem != item.Id) { _planWays.Clear(); _planWaysItem = item.Id; }
+        _planVia.Clear();
+        _planViaKeys.Clear();
+        _planViaLabel.Text = useUp ? Lang.T("window.plan.used_by", "used by") : Lang.T("window.plan.made_with", "made with");
+        List<Maker> ways = useUp ? Planner.UsersOf(_game, item) : Planner.WaysTo(_game, item);
+        if (byLevel)
+        {
+            // "Skill level" (0.22.0): burning the item is a way to the level too (Teak Logs to Firemaking 45); first
+            // when the way it is made gives no XP the plan can tell, as the plan then takes the fire by itself.
+            var fires = Planner.UsersOf(_game, item).Where(m => m.Action is GamesByMalcs.Melvor2.Entities.Firemaking.FiremakingActionComponent).ToList();
+            ways = ways.Count > 0 && ways[0].Xp > 0 ? ways.Concat(fires).ToList() : fires.Concat(ways).ToList();
+        }
+        foreach (Maker m in ways)
+        {
+            if (_planViaKeys.Contains(m.Key)) continue;
+            _planViaKeys.Add(m.Key);
+            _planVia.AddItem(Queue.ShownName(m.Name));
+        }
+        if (_planVia.ItemCount > 0) _planVia.Select(0);   // the way the planner takes by itself
+    }
+
+    /// <summary>For tests: pick a way in "made with" by its key ("" for the first, the way the planner takes by itself).</summary>
+    public bool PickPlanVia(string key)
+    {
+        int at = key == "" ? 0 : _planViaKeys.IndexOf(key);
+        if (at < 0 || at >= _planVia.ItemCount) return false;
+        _planVia.Select(at);
+        _planShown = "";
+        Replan();
+        return true;
     }
 
     void DrawPlan(string shown, Action draw)
@@ -1931,7 +2240,12 @@ public sealed partial class QueueWindow
     static string PlanSummary(PlanResult plan, bool skips = false)
     {
         if (plan.Problem != "") return plan.Problem;
-        string text = plan.More ? Lang.F("window.make_more_bank_will_then", "To make {asked:N0} more (the bank will then hold {own:N0}): ", ("asked", plan.Asked), ("own", plan.Own)) : "";
+        string text = plan.UseUp && plan.Task == null && plan.Level == 0 ? Lang.F("window.plan.use_up_summary", "To use up {asked:N0} {item}: ", ("asked", plan.Asked), ("item", plan.Item.DisplayName.GetPluralText(2)))
+            : plan.Task != null ? Lang.F("window.plan.task_summary", "For \"{task}\" ({left:N0} to go): ", ("task", plan.Task.Text), ("left", plan.Times))
+            : plan.Unlock != null ? Lang.F("window.plan.unlock_summary", "For \"{unlock}\" ({left:N0} to go): ", ("unlock", plan.Unlock), ("left", plan.Asked))
+            : plan.Level > 0 && plan.XpUnknown ? Lang.F("window.plan.level_summary_open", "To {skill} level {level}: ", ("skill", plan.Skill), ("level", plan.Level))
+            : plan.Level > 0 ? Lang.F("window.plan.level_summary", "To {skill} level {level} (about {times:N0} times): ", ("skill", plan.Skill), ("level", plan.Level), ("times", plan.Times))
+            : plan.More ? Lang.F("window.make_more_bank_will_then", "To make {asked:N0} more (the bank will then hold {own:N0}): ", ("asked", plan.Asked), ("own", plan.Own)) : "";
         text += Lang.P("window.step_count", plan.Steps.Count, "{count} step", "{count} steps");
         int timed = plan.Steps.Count - plan.UnknownTimes;
         if (timed > 0) text += Lang.F("window.about_at_normal_game_speed", ", about {time} at normal game speed", ("time", Planner.Time(plan.Seconds)));
@@ -1952,9 +2266,31 @@ public sealed partial class QueueWindow
         Replan();
         if (_plan == null || _plan.Steps.Count == 0) { Say(_plan?.Problem is { Length: > 0 } why ? why : Lang.T("window.there_nothing_add", "There is nothing to add.")); return; }
         PlanResult plan = _plan;
-        int added = Planner.AddToQueue(plan, NewLane, _planSell.ButtonPressed, skipWhenEnough: PlanSkips);
+        if (PlanAsQueue && _game != null)
+        {
+            string? queueName = Planner.AddAsQueue(_game, plan, NewLane, _planSell.Visible && _planSell.ButtonPressed);
+            Say(queueName == null ? Lang.T("window.plan.queue_failed", "This plan could not be saved as a queue.")
+                : Lang.F("window.plan.queue_added", "Plan added: one step that runs the saved queue '{name}'.", ("name", queueName)));
+            _planShown = "";
+            Replan();
+            return;
+        }
+        if (PlanBatches && _game != null && !(plan.UseUp && plan.Task == null && plan.Level == 0))
+        {
+            string? batchName = Planner.AddInBatches(_game, plan, (int)_planBatchSize.Value, NewLane, _planSell.Visible && _planSell.ButtonPressed, PlanSkips);
+            Say(batchName == null ? Lang.T("window.plan.batch_failed", "A batch of this plan has nothing to make.")
+                : Lang.F("window.plan.batches_added", "Plan added: one step that runs the saved queue '{name}' until done.", ("name", batchName)));
+            _planShown = "";
+            Replan();
+            return;
+        }
+        int added = Planner.AddToQueue(plan, NewLane, _planSell.Visible && _planSell.ButtonPressed, skipWhenEnough: PlanSkips, follow: _planFollow.Visible && _planFollow.ButtonPressed);
         string itemName = plan.Item.DisplayName.GetPluralText(1);
-        Say(plan.More ? Lang.P("window.plan_added_more", added, "Plan added: {count} step to make {asked:N0} more {item}.", "Plan added: {count} steps to make {asked:N0} more {item}.", ("asked", plan.Asked), ("item", itemName))
+        Say(plan.UseUp && plan.Task == null && plan.Level == 0 ? Lang.P("window.plan_added_use_up", added, "Plan added: {count} step to use up {asked:N0} {item}.", "Plan added: {count} steps to use up {asked:N0} {item}.", ("asked", plan.Asked), ("item", itemName))
+            : plan.Task != null ? Lang.P("window.plan_added_task", added, "Plan added: {count} step until the mastery task \"{task}\" is complete.", "Plan added: {count} steps until the mastery task \"{task}\" is complete.", ("task", plan.Task.Text))
+            : plan.Unlock != null ? Lang.P("window.plan_added_unlock", added, "Plan added: {count} step until \"{unlock}\".", "Plan added: {count} steps until \"{unlock}\".", ("unlock", plan.Unlock))
+            : plan.Level > 0 ? Lang.P("window.plan_added_level", added, "Plan added: {count} step until {skill} level {level}.", "Plan added: {count} steps until {skill} level {level}.", ("skill", plan.Skill), ("level", plan.Level))
+            : plan.More ? Lang.P("window.plan_added_more", added, "Plan added: {count} step to make {asked:N0} more {item}.", "Plan added: {count} steps to make {asked:N0} more {item}.", ("asked", plan.Asked), ("item", itemName))
             : Lang.P("window.plan_added_own", added, "Plan added: {count} step to own {own:N0} {item}.", "Plan added: {count} steps to own {own:N0} {item}.", ("own", plan.Own), ("item", itemName)));
         _planShown = "";
         Replan();   // what was just added now counts as "will be made"
@@ -2010,7 +2346,7 @@ public sealed partial class QueueWindow
             Rares.Paint(_target, _game, gear);
             return;
         }
-        if (_game != null && Switching) { List<PickEntry<Target>> queues = SavedQueueEntries(); _target.SetEntries(queues, KeyIn(queues, select) ?? queues.FirstOrDefault(e => e.Enabled)?.Key); return; }
+        if (_game != null && (Switching || Calling)) { List<PickEntry<Target>> queues = SavedQueueEntries(); _target.SetEntries(queues, KeyIn(queues, select) ?? queues.FirstOrDefault(e => e.Enabled)?.Key); return; }
         if (_game == null || _skillPick.Selected < 0 || _skillPick.Selected >= _skills.Count) return;
         var (entity, action) = _skills[_skillPick.Selected];
         List<PickEntry<Target>> entries = Catalog.For(_game, entity, action, select);
@@ -2159,6 +2495,7 @@ public sealed partial class QueueWindow
         FillOrKinds();
         FillTargets(Catalog.Key(target));
         UntilChanged();
+        FoodStopByDefault();
         Say(Lang.F("window.filled", "Filled in: {skill}: {name}", ("skill", _skills[skill].Entity.DisplayName.Text), ("name", target.Name)));
     }
 
@@ -2266,6 +2603,12 @@ public sealed partial class QueueWindow
         _amount.Value = keep;
         return picked && _target.SelectedKey == targetId;
     }
+    public bool ChooseCall(string name)
+    {
+        _skillPick.Select(_skills.Count + 4);
+        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, _skills.Count + 4);
+        return name == "" || _target.Pick(name);
+    }
     public bool ChooseSwitch(string name)
     {
         _skillPick.Select(_skills.Count + 2);
@@ -2344,11 +2687,20 @@ public sealed partial class QueueWindow
     static string SellChoice => Lang.T("window.choice.sell", "Sell from the bank");
     static string EquipChoice => Lang.T("window.choice.equip", "Equip");
     static string SwitchChoice => Lang.T("window.choice.go_to", "Go to a saved queue");
+    static string OpenChoice => Lang.T("window.choice.open", "Open from the bank");
+    static string CallChoice => Lang.T("window.choice.call", "Run a saved queue, then come back");
     bool Selling => _skillPick.Selected >= 0 && _skillPick.Selected == _skills.Count;
     bool Equipping => _skillPick.Selected >= 0 && _skillPick.Selected == _skills.Count + 1;
     bool Switching => _skillPick.Selected >= 0 && _skillPick.Selected == _skills.Count + 2;
-    /// <summary>A step that is not an action: sell, equip, go to a saved queue.</summary>
-    bool Pseudo => Selling || Equipping || Switching;
+    /// <summary>Open from the bank (0.22.0): the same face as Sell (which item, how many to keep).</summary>
+    bool Opening => _skillPick.Selected >= 0 && _skillPick.Selected == _skills.Count + 3;
+    /// <summary>
+    /// Run a saved queue, then come back (0.22.0): a saved queue as the target, and goals as for an action (how often it
+    /// runs), so it is not one of the <see cref="Pseudo"/> steps.
+    /// </summary>
+    bool Calling => _skillPick.Selected >= 0 && _skillPick.Selected == _skills.Count + 4;
+    /// <summary>A step that is not an action: sell, open, equip, go to a saved queue.</summary>
+    bool Pseudo => Selling || Opening || Equipping || Switching;
     bool Astrology => !Pseudo && _skillPick.Selected >= 0 && _skillPick.Selected < _skills.Count
         && _skills[_skillPick.Selected].Action is GamesByMalcs.Melvor2.Entities.Astrology.AstrologyActionComponent;
     bool EquipIsLoadout => _target.Selected?.Value.Id.StartsWith(Step.LoadoutPrefix, StringComparison.Ordinal) == true;
@@ -2388,18 +2740,24 @@ public sealed partial class QueueWindow
             if (kind is Until.Nodes or Until.Event && !astrology) continue;
             if (kind == Until.FoodRunsOut && !food) continue;
             if (kind == Until.ToolRunsOut && !tool) continue;
+            // A called queue (0.22.0) runs again until the bank, a level, a count of runs or the time says so.
+            if (Calling && kind is not (Until.Stops or Until.Item or Until.ItemLeft or Until.Level or Until.Minutes or Until.Times)) continue;
             pick.AddItem(UntilNames[i], i);
         }
         int index = keep >= 0 ? pick.GetItemIndex(keep) : -1;
         pick.Select(index >= 0 ? index : 0);
     }
 
+    static List<PickEntry<Item>> OpenOnly(List<PickEntry<Item>> entries, bool open) =>
+        open ? entries.Where(e => e.Value.Capabilities.TryGet<OpenableCapability>(out _)).ToList() : entries;
+
     void UntilChanged()
     {
         PaintThenEquip();
-        bool selling = Selling, equipping = Equipping, switching = Switching, pseudo = selling || equipping || switching;
+        bool opening = Opening, selling = Selling || opening, equipping = Equipping, switching = Switching, pseudo = selling || equipping || switching;
         _target.Control.Visible = !selling;
         _useNow.Visible = _untilPick.Visible = !pseudo;
+        if (Calling) _useNow.Visible = false;
         ShowMode();
         _nodePick.Visible = _eventPick.Visible = false;
         _taskPick.Control.Visible = false;
@@ -2416,6 +2774,8 @@ public sealed partial class QueueWindow
             _keepShown = keep;
             _foodSkill.Visible = food;
             _item.Control.Visible = selling;
+            // An Open step lists only what can be opened (chests, bags, survey finds), also those not in the bank yet.
+            if (opening != _itemOpenOnly) { _itemOpenOnly = opening; _item.SetEntries(OpenOnly(_itemEntries, opening)); }
             _amount.Visible = keep;
             _levelPick.Visible = _orBox.Visible = false;
             foreach (GoalRow r in _ors) r.Row.Visible = false;
@@ -2427,10 +2787,12 @@ public sealed partial class QueueWindow
                 if (_lastKind == Until.ItemLeft) _amountLeft = _amount.Value; else _amountOther = Math.Max(1, _amount.Value);
                 _amount.Value = 0;
             }
-            _amount.TooltipText = selling ? Lang.T("window.how_many_keep_bank_sells", "How many to keep in the bank: 0 sells all of them.")
+            _amount.TooltipText = opening ? Lang.T("window.how_many_keep_bank_opens", "How many to keep in the bank: 0 opens all of them.")
+                : selling ? Lang.T("window.how_many_keep_bank_sells", "How many to keep in the bank: 0 sells all of them.")
                 : tool ? Lang.T("window.toolbelt_keep_tip", "How many to keep in the bank: 0 puts all of them in the toolbelt.")
                 : Lang.T("window.arrows_bolts_javelins_other_stacks", "For arrows, bolts, javelins and other stacks: how many to keep in the bank (0 puts all of them on).\nOther gear is simply put on.");
-            _pseudoNote.Text = switching ? Lang.T("window.queue_goes_with_saved_queue", "the queue goes on with this saved queue once every step before it is over (in every lane)")
+            _pseudoNote.Text = opening ? Lang.T("window.opens_chests_note", "opens a chest, bag or other openable item from the bank, once every step before it is over")
+                : switching ? Lang.T("window.queue_goes_with_saved_queue", "the queue goes on with this saved queue once every step before it is over (in every lane)")
                 : equipping && EquipIsLoadout ? Lang.T("window.switches_loadout_gear_food_prayers", "switches to this loadout (gear, food, prayers and spells) while the game is open")
                 : tool ? Lang.T("window.toolbelt_puts_from_bank", "puts it from the bank into its toolbelt slot, also while the game is closed")
                 : bait ? Lang.F("window.makes_bait_skill_uses", "makes it the bait {skill} uses, as its own bait box does, also while the game is closed", ("skill", BaitSkillName(_target.Selected?.Value.Extra ?? "")))
@@ -2440,9 +2802,10 @@ public sealed partial class QueueWindow
             _wasSelling = true;
             return;
         }
-        _pseudoNote.Visible = false;
+        _pseudoNote.Text = Calling ? Lang.T("window.call_note", "runs this saved queue once every step before it is over (again, until the goal is reached), then comes back to the step after this one") : "";
+        _pseudoNote.Visible = Calling;
         _foodSkill.Visible = false;
-        _untilLabel.Text = Lang.T("window.label.until", "until");
+        _untilLabel.Text = Calling ? Lang.T("window.label.call_until", "again until") : Lang.T("window.label.until", "until");
         _keepShown = false;
         _amount.TooltipText = "";
         if (_wasSelling)
@@ -2502,6 +2865,54 @@ public sealed partial class QueueWindow
         foreach (GoalRow r in _ors) OrChanged(r);
         FillTasks();
         FillTools();
+    }
+
+    /// <summary>Whether the "or until the food runs out" row was put there by <see cref="FoodStopByDefault"/>.</summary>
+    bool _autoFood;
+    /// <summary>The player took that row away: it is not put back until a step is added.</summary>
+    bool _foodDeclined;
+
+    /// <summary>The row <see cref="FoodStopByDefault"/> put there was taken away or changed by the player: it is theirs now.</summary>
+    void FoodRowGone()
+    {
+        if (!_autoFood || OrRows.Any(r => r.Kind == Until.FoodRunsOut)) return;
+        _autoFood = false;
+        _foodDeclined = true;
+    }
+
+    /// <summary>
+    /// A skill that eats (Combat, Thieving, Agility) gets "or until the food runs out" by itself when it is picked for a new step
+    /// (0.22.0, asked by Drakorex on Discord): a fight or a pickpocket with no food left only loses hitpoints. Take the
+    /// row away (or untick "or") to leave it out. Picking a skill that does not eat takes the row away again.
+    /// </summary>
+    void FoodStopByDefault()
+    {
+        if (_editing != null) return;
+        if (!HasFood)
+        {
+            // (only the row it put there itself and the player left alone; the new skill's goal list may already have
+            // swapped its kind, since a skill that does not eat has no "food runs out")
+            bool ours = _autoFood && _orCount == 1;
+            _autoFood = false;
+            if (ours) _orBox.ButtonPressed = false;
+            return;
+        }
+        if (_foodDeclined) return;
+        if (Kind == Until.FoodRunsOut || OrRows.Any(r => r.Kind == Until.FoodRunsOut)) return;
+        GoalRow row = _ors[0];
+        if (_orBox.ButtonPressed)
+        {
+            if (_orCount >= _ors.Length) return;
+            row = _ors[_orCount++];
+        }
+        else _orCount = 1;
+        int at = row.Pick.GetItemIndex((int)Until.FoodRunsOut);
+        if (at < 0) return;
+        row.Pick.Select(at);
+        _orBox.ButtonPressed = true;
+        OrChanged(row);
+        ShowOrRows();
+        _autoFood = true;
     }
 
     void FillOrKinds()
@@ -2805,6 +3216,13 @@ public sealed partial class QueueWindow
                 : Lang.T("window.if.pick_first", "Pick the skill or item for \"only if\" first, or untick it."));
             return;
         }
+        if (Opening)
+        {
+            if (_item.Selected is not { } toOpen) { Say(Lang.T("window.pick_item_open_first", "Pick the item to open first.")); return; }
+            if (!toOpen.Value.Capabilities.TryGet<OpenableCapability>(out _)) { Say(Lang.F("window.item_cannot_opened", "{name} cannot be opened.", ("name", toOpen.Value.DisplayName.GetPluralText(1)))); return; }
+            Put(Planner.OpenStep(toOpen.Value, (long)_amount.Value, NewLane));
+            return;
+        }
         if (Selling)
         {
             if (_item.Selected is not { } toSell) { Say(Lang.T("window.pick_item_sell_first", "Pick the item to sell first.")); return; }
@@ -2867,6 +3285,17 @@ public sealed partial class QueueWindow
             Say(Lang.F("window.added_when_every_step_before", "Added: {name}. When every step before it is over, the queue goes on with '{queue}'.", ("name", Queue.Shown(go)), ("queue", saved.Value.Id)));
             return;
         }
+        if (Calling)
+        {
+            if (_target.Selected is not { Enabled: true } queue || queue.Key == "") { Say(Lang.T("window.save_queue_under_saved_queues", "Save a queue under \"Saved queues\" first, then choose it here.")); return; }
+            var call = new Step
+            {
+                Entity = Step.CallEntity, TargetId = queue.Value.Id, Name = $"Run saved queue: {queue.Value.Id}",
+                Until = Kind, Amount = _amount.Value, Lane = NewLane,
+            };
+            if (ReadGoals(call)) Put(call);
+            return;
+        }
         if (_skillPick.Selected < 0 || _target.Selected is not { } chosen) { Say(Lang.T("window.choose_what_do_first", "Choose what to do first.")); return; }
         GameEntity entity = _skills[_skillPick.Selected].Entity;
         Target target = chosen.Value;
@@ -2881,20 +3310,27 @@ public sealed partial class QueueWindow
             step.Mode = _mode.ButtonPressed ? _modeId : "";
             if (_mode.ButtonPressed) step.Name += $" ({_mode.Text})";
         }
-        if (!ReadGoal(step.Until, step.Amount, _item, _levelPick, _nodePick, _eventPick, _taskPick, _toolPick, out Goal main)) return;
+        if (!ReadGoals(step)) return;
+        bool adding = _editing == null;
+        Put(step);
+        if (adding) AddThenEquip(step);
+    }
+
+    /// <summary>The form's goals into a new step: its own and the "or" rows. False (and said why) when one is not complete.</summary>
+    bool ReadGoals(Step step)
+    {
+        if (!ReadGoal(step.Until, step.Amount, _item, _levelPick, _nodePick, _eventPick, _taskPick, _toolPick, out Goal main)) return false;
         step.Subject = main.Subject;
         step.SubjectName = main.SubjectName;
         step.Amount = main.Amount;
         var others = new List<Goal>();
         foreach (GoalRow r in OrRows)
         {
-            if (!ReadGoal(r.Kind, r.Amount.Value, r.Item, r.Level, r.Node, r.Event, r.Task, r.Tool, out Goal or)) return;
+            if (!ReadGoal(r.Kind, r.Amount.Value, r.Item, r.Level, r.Node, r.Event, r.Task, r.Tool, out Goal or)) return false;
             others.Add(or);
         }
         step.SetOthers(others);
-        bool adding = _editing == null;
-        Put(step);
-        if (adding) AddThenEquip(step);
+        return true;
     }
 
     /// <summary>
@@ -2953,6 +3389,8 @@ public sealed partial class QueueWindow
         int at = _editing == null ? -1 : Queue.Steps.IndexOf(_editing);
         if (at >= 0)
         {
+            // (0.22.0) a plan step keeps following what is missing while the box says so
+            if (_editFollow.Visible && _editFollow.ButtonPressed && _editing!.Plan is { } plan && step.Until == Until.Item && step.Subject == _editing.Subject) step.Plan = plan.Copy();
             Queue.ReplaceAt(at, step);
             EndEdit();
             Say(Lang.F("window.step_changed", "Step {number} changed: {name}, {goal}.", ("number", at + 1), ("name", Queue.Shown(step)), ("goal", step.Goal)));
@@ -2960,6 +3398,7 @@ public sealed partial class QueueWindow
         }
         EndEdit();
         Queue.Add(step);
+        _foodDeclined = false;   // (the next step gets the food stop again)
         Say(Lang.F("window.added", "Added: {name}, {goal}.", ("name", Queue.Shown(step)), ("goal", step.Goal)));
     }
 
@@ -2967,6 +3406,7 @@ public sealed partial class QueueWindow
     {
         bool wasEditing = _editing != null;
         _editing = null;
+        _editFollow.Visible = false;
         // a food step edited for a skill this game does not have left the skill list empty: the next food gets the first skill
         if (_foodSkill.Selected < 0 && _foodSkill.ItemCount > 0) _foodSkill.Select(0);
         _addButton.Text = Lang.T("window.add_step", "Add step");
@@ -2991,6 +3431,8 @@ public sealed partial class QueueWindow
             Step.SellEntity => _skills.Count,
             Step.EquipEntity => _skills.Count + 1,
             Step.SwitchEntity => _skills.Count + 2,
+            Step.OpenEntity => _skills.Count + 3,
+            Step.CallEntity => _skills.Count + 4,
             _ => _skills.FindIndex(x => x.Entity.Id == s.Entity),
         };
         if (skill < 0) { Say(Lang.T("window.step_skill_not_list_here", "This step's skill is not on the list here, so it cannot be edited (remove it and add it again).")); return; }
@@ -3017,7 +3459,7 @@ public sealed partial class QueueWindow
                 foodNote = Lang.F("window.does_not_eat_food_game", " {skill} does not eat food in this game: pick the skill for it.", ("skill", (s.SubjectName != "" ? s.SubjectName : s.Extra)));
             }
         }
-        if (Selling) _item.Select(s.TargetId);
+        if (Selling || Opening) _item.Select(s.TargetId);
         else if (!Pseudo)
         {
             int kindAt = _untilPick.GetItemIndex((int)s.Until);
@@ -3049,6 +3491,8 @@ public sealed partial class QueueWindow
         if (_mode.Visible) _mode.ButtonPressed = !string.IsNullOrEmpty(s.Mode);
         LoadIf(s);   // (0.19.0: for every kind of step, Sell, Equip and go-to too)
         _editing = s;
+        _editFollow.Visible = s.Plan != null;
+        _editFollow.ButtonPressed = true;
         _addButton.Text = Lang.F("window.save_step", "Save step {number}", ("number", index + 1));
         _cancelEdit.Visible = true;
         Say(Lang.F("window.editing_step_change_above_press", "Editing step {number}: change it above and press \"Save step {number}\" (or Cancel).{foodNote}", ("number", index + 1), ("foodNote", foodNote)));
@@ -3244,6 +3688,7 @@ public sealed partial class QueueWindow
             row.SetText(2, step.Goal);
             // Waiting for its turn in a new round: how it ended last time stays in view ("last time: done: out of runes").
             bool last = step.State == "" && step.LastResult != "" && (Queue.Running || Queue.Paused);
+            string preview = last ? "" : Queue.Preview(step);
             string state = last ? Lang.F("window.last_time", "last time: {lastResult}", ("lastResult", step.LastResult)) : step.State;
             string stateTip = !last && Queue.Running && step.LastResult != "" && step.State != step.LastResult ? Lang.F("window.nlast_time", "{state}\nlast time: {lastResult}", ("state", state), ("lastResult", step.LastResult)) : state;
             // May run short of a material (0.21.0): said in the State column while the step has nothing else to say, else in its tooltip.
@@ -3254,6 +3699,7 @@ public sealed partial class QueueWindow
                 if (state == "") { state = warning; stateTip = warning + "\n" + why; shortShown = true; }
                 else stateTip = (stateTip == "" ? "" : stateTip + "\n") + warning + "\n" + why;
             }
+            if (state == "") stateTip = state = preview;
             row.SetText(3, state);
             // (once it runs again, the tooltip still says how it ended the last time)
             row.SetTooltipText(3, stateTip);
@@ -3284,11 +3730,15 @@ public sealed partial class QueueWindow
         _syncing = false;
         _repeat.Text = Queue.Repeat ? Lang.T("window.start_over_at_end", "Start over at the end: ON") : Lang.T("window.start_over_at_end_off", "Start over at the end: OFF");
         _removeDone.Disabled = Queue.FinishedCount == 0;
+        string banner = Queue.CallBanner;
+        _callBanner.Text = banner;
+        _callBanner.Visible = banner != "";
         PaintLaneRepeats();
         PaintRoom();
         _syncing = true;
         _idleAlways.ButtonPressed = Queue.IdleAlways;
         _gameCreate.ButtonPressed = Queue.GameCreate;
+        _countWorn.ButtonPressed = Queue.CountWorn;
         _syncing = false;
         PaintIdle();
         PaintStop();

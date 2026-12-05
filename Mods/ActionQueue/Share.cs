@@ -43,12 +43,16 @@ public static class Share
     /// <summary>Codes with an Equip step for bait (0.21.0): an older version refuses them instead of skipping the bait as
     /// gear it cannot put on.</summary>
     public const string Prefix10 = "AQ10:";
+    /// <summary>Codes with what 0.22.0 added (an Open step, a "run a saved queue, then come back" step, a plan step that
+    /// works its number out again): an older version refuses them instead of skipping the step.</summary>
+    public const string Prefix11 = "AQ11:";
 
     static bool UsesNew(Step s) => s.Or != null || s.Until > Until.Spent || s.IsEquip || s.IsSwitch;
     static bool Uses018(Step s) => Techniques.Is(s.Subject) || s.Others.Any(g => Techniques.Is(g.Subject));
     static bool Uses019(Step s) => s.If != null;
     static bool Uses020(Step s) => s.If != null && s.If.Until > Until.ToolRunsOut;
     static bool Uses021(Step s) => s.IsBait;
+    static bool Uses022(Step s) => s.IsOpen || s.Plan != null || s.IsCall;
     static bool Uses015(Step s) => s.Or != null && s.More is { Count: > 0 };
     static bool Uses017(Step s) => s.IsToolbelt || s.Until == Until.ToolRunsOut || s.Others.Any(g => g.Until == Until.ToolRunsOut);
     static bool Uses013(Step s) => s.Until == Until.FoodRunsOut || s.Others.Any(g => g.Until == Until.FoodRunsOut) || s.IsFood;
@@ -89,6 +93,8 @@ public static class Share
         public List<PackedGoal>? P { get; set; }   // the third and later goals (0.15.0, only next to O; missing: none)
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public PackedGoal? C { get; set; }    // "only if" (0.19.0; missing: none)
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public PlanRef? Q { get; set; }       // the plan the step works its number out from (0.22.0; missing: none)
     }
 
     sealed class PackedGoal
@@ -116,12 +122,13 @@ public static class Share
             S = steps.Select(s => new PackedStep { E = s.Entity, T = s.TargetId, X = s.Extra, N = s.Name, U = (int)s.Until, A = s.Amount, J = s.Subject, K = s.SubjectName, L = s.Lane > 1 ? Math.Min(s.Lane, Queue.MaxLanes) : 0, M = s.Mode,
                 O = s.Or == null ? null : new PackedGoal { U = (int)s.Or.Until, A = s.Or.Amount, J = s.Or.Subject, K = s.Or.SubjectName },
                 P = s.Or == null || s.More is not { Count: > 0 } ? null : s.More.Select(g => new PackedGoal { U = (int)g.Until, A = g.Amount, J = g.Subject, K = g.SubjectName }).ToList(),
-                C = s.If == null ? null : new PackedGoal { U = (int)s.If.Until, A = s.If.Amount, J = s.If.Subject, K = s.If.SubjectName, T = s.If.Than, TN = s.If.ThanName } }).ToList(),
+                C = s.If == null ? null : new PackedGoal { U = (int)s.If.Until, A = s.If.Amount, J = s.If.Subject, K = s.If.SubjectName, T = s.If.Than, TN = s.If.ThanName },
+                Q = s.Plan?.Copy() }).ToList(),
         };
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(packed);
         using var buffer = new MemoryStream();
         using (var deflate = new DeflateStream(buffer, CompressionLevel.SmallestSize, leaveOpen: true)) deflate.Write(json, 0, json.Length);
-        string head = steps.Any(Uses021) ? Prefix10 : steps.Any(Uses020) ? Prefix9 : steps.Any(Uses019) ? Prefix8 : steps.Any(Uses018) || Techniques.Is(stop?.Subject) ? Prefix7 : steps.Any(Uses017) ? Prefix6 : steps.Any(Uses015) ? Prefix5 : stopAtEnd || steps.Any(Uses013) ? Prefix4 : stop != null ? Prefix3 : steps.Any(UsesNew) ? Prefix2 : Prefix;
+        string head = steps.Any(Uses022) ? Prefix11 : steps.Any(Uses021) ? Prefix10 : steps.Any(Uses020) ? Prefix9 : steps.Any(Uses019) ? Prefix8 : steps.Any(Uses018) || Techniques.Is(stop?.Subject) ? Prefix7 : steps.Any(Uses017) ? Prefix6 : steps.Any(Uses015) ? Prefix5 : stopAtEnd || steps.Any(Uses013) ? Prefix4 : stop != null ? Prefix3 : steps.Any(UsesNew) ? Prefix2 : Prefix;
         return head + Convert.ToBase64String(buffer.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 
@@ -142,14 +149,14 @@ public static class Share
         code = new string((code ?? "").Where(c => !char.IsWhiteSpace(c)).ToArray());
         if (code.Length == 0) { problem = Lang.T("share.there_no_code_read_paste", "There is no code to read. Paste one into the box first."); return false; }
         if (code.Length > MaxCodeLength) { problem = Lang.T("share.text_too_long_share_code", "That text is too long to be a share code."); return false; }
-        string prefix = new[] { Prefix10, Prefix9, Prefix8, Prefix7, Prefix6, Prefix5, Prefix4, Prefix3, Prefix2 }.FirstOrDefault(p => code.StartsWith(p, StringComparison.Ordinal)) ?? Prefix;
+        string prefix = new[] { Prefix11, Prefix10, Prefix9, Prefix8, Prefix7, Prefix6, Prefix5, Prefix4, Prefix3, Prefix2 }.FirstOrDefault(p => code.StartsWith(p, StringComparison.Ordinal)) ?? Prefix;
         if (!code.StartsWith(prefix, StringComparison.Ordinal))
         {
             // "AQ11:..." and later: made by a newer Action Queue than this one.
             int colon = code.IndexOf(':');
             problem = colon > 2 && colon <= 6 && code.StartsWith("AQ", StringComparison.Ordinal) && code[2..colon].All(char.IsDigit)
                 ? Lang.T("share.code_was_made_by_newer", "That code was made by a newer version of Action Queue. Update the mod to read it.")
-                : Lang.T("share.not_a_share_code", "That is not an Action Queue share code (it must start with AQ1: to AQ10:).");
+                : Lang.T("share.not_a_share_code", "That is not an Action Queue share code (it must start with AQ1: to AQ11:).");
             return false;
         }
 
@@ -183,8 +190,9 @@ public static class Share
             if (s == null || string.IsNullOrWhiteSpace(s.E) || string.IsNullOrWhiteSpace(s.T) || !Sensible(s.U, s.A)
                 || s.L < 0 || s.L > Queue.MaxLanes || s.O != null && (!Sensible(s.O.U, s.O.A) || s.O.U == (int)Until.Stops)
                 || s.P != null && (s.O == null || s.P.Count > Step.MostGoals - 2 || s.P.Any(g => g == null || !Sensible(g.U, g.A) || g.U == (int)Until.Stops))
-                || (s.O != null || s.P != null) && s.E is Step.SellEntity or Step.EquipEntity or Step.SwitchEntity
-                || s.C != null && IfOf(s.C) == null)
+                || (s.O != null || s.P != null) && s.E is Step.SellEntity or Step.OpenEntity or Step.EquipEntity or Step.SwitchEntity
+                || s.C != null && IfOf(s.C) == null
+                || s.Q != null && (string.IsNullOrWhiteSpace(s.Q.Item) || !Sensible((int)Until.Item, s.Q.Own)))
             {
                 problem = Lang.T("share.code_holds_step_makes_no", "That code holds a step that makes no sense, so none of it was taken.");
                 steps.Clear();
@@ -197,6 +205,8 @@ public static class Share
                 Or = s.O == null ? null : new Goal { Until = (Until)s.O.U, Amount = s.O.A, Subject = Clip(s.O.J), SubjectName = Clip(s.O.K) },
                 More = s.P is { Count: > 0 } ? s.P.Select(g => new Goal { Until = (Until)g.U, Amount = g.A, Subject = Clip(g.J), SubjectName = Clip(g.K) }).ToList() : null,
                 If = s.C == null ? null : IfOf(s.C),
+                Plan = s.Q == null ? null : new PlanRef { Item = Clip(s.Q.Item), Own = s.Q.Own, Via = s.Q.Via == null ? null : Clip(s.Q.Via), Task = s.Q.Task == null ? null : Clip(s.Q.Task), Level = s.Q.Level is int lv ? Math.Clamp(lv, 1, Queue.MaxStopLevel) : null, More = s.Q.More == true ? true : null, Skill = s.Q.Skill == null ? null : Clip(s.Q.Skill),
+                    Ways = s.Q.Ways is { Count: > 0 } ways ? ways.Take(50).GroupBy(w => Clip(w.Key)).ToDictionary(g => g.Key, g => Clip(g.First().Value)) : null },
             });
         }
         if (packed.W is { } w)
