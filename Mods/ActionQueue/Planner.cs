@@ -347,6 +347,9 @@ public static class Planner
                 foreach (ActiveFishingRecipe recipe in c.Locations.Values.SelectMany(l => l.Recipes))
                 {
                     var products = recipe.Recipe.RandomProducts.Items.ToList();
+                    // A priority fish (chosen on the spot's page) is what the spot catches: the others are not counted.
+                    if (recipe.PriorityProduct is { } priority && products.Any(x => x.Item == priority))
+                        products = products.Where(x => x.Item == priority).ToList();
                     double weights = products.Sum(p => (double)p.Weight);
                     if (weights <= 0) continue;
                     (double min, double max) = recipe.Stats.Interval.Value;
