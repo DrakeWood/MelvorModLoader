@@ -1262,7 +1262,7 @@ public sealed partial class QueueWindow
             _usedUp = Queue.UsedUpToolbeltItems(game);
             _skills = Targets.Skills(game);
             FillLevelChoices(game);
-            Fill(_skillPick, _skills.Select(s => s.Entity.DisplayName.Text).Append(SellChoice).Append(EquipChoice).Append(SwitchChoice));
+            Fill(_skillPick, _skills.Select(s => s.Entity.DisplayName.Text).Append(SellChoice).Append(EquipChoice).Append(UnequipChoice).Append(SwitchChoice));
             Fill(_idleSkill, _skills.Select(s => s.Entity.DisplayName.Text).Prepend(Lang.T("window.nothing", "Nothing")));
             // the skills that eat food: the fight first, as the game's own bank lists them
             _foodSkill.Clear();
@@ -1998,7 +1998,14 @@ public sealed partial class QueueWindow
     void FillTargets(string? select, bool suggest = true)
     {
         // the Equip list's notes are longer ("in use, 1,113 in bank", "In the toolbelt now") than a level or a count
-        _target.HintWidth = Equipping ? 150 : 96;
+        _target.HintWidth = Equipping || Unequipping ? 150 : 96;
+        if (_game != null && Unequipping)
+        {
+            List<PickEntry<Target>> off = UnequipEntries(_game);
+            _target.SetEntries(off, KeyIn(off, select) ?? off.FirstOrDefault(e => !e.Muted && e.Enabled)?.Key ?? off.FirstOrDefault()?.Key);
+            Rares.Paint(_target, _game, off);
+            return;
+        }
         if (_game != null && Equipping)
         {
             List<PickEntry<Target>> gear = EquipEntries(_game);
@@ -2247,7 +2254,7 @@ public sealed partial class QueueWindow
     /// <summary>For tests: the sell face of the form (item, how many to keep), the lane for new steps, "then sell them".</summary>
     public bool ChooseSell(string itemId, double keep)
     {
-        _skillPick.Select(_skills.Count);
+        _skillPick.Select(SellAt);
         UntilChanged();
         _amount.Value = keep;
         return _item.Select(itemId);
@@ -2256,16 +2263,25 @@ public sealed partial class QueueWindow
     /// <summary>For tests: the Equip and "go to a saved queue" faces, the "or until" row and the astrology goals, as clicks do them.</summary>
     public bool ChooseEquip(string targetId, double keep)
     {
-        _skillPick.Select(_skills.Count + 1);
-        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, _skills.Count + 1);
+        _skillPick.Select(EquipAt);
+        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, EquipAt);
         bool picked = _target.Pick(targetId);
         _amount.Value = keep;
         return picked && _target.SelectedKey == targetId;
     }
+    /// <summary>For tests: the Unequip face (0.22.0) and its list's key for an item (a toolbelt item's key has its prefix).</summary>
+    public bool ChooseUnequip(string key)
+    {
+        _skillPick.Select(UnequipAt);
+        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, UnequipAt);
+        return _target.Pick(key) && _target.SelectedKey == key;
+    }
+    public static string UnequipToolKey(string itemId) => ToolKeyPrefix + itemId;
+    public string SkillChoiceText(int fromEnd) => _skillPick.GetItemText(_skillPick.ItemCount - 1 - fromEnd);
     public bool ChooseSwitch(string name)
     {
-        _skillPick.Select(_skills.Count + 2);
-        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, _skills.Count + 2);
+        _skillPick.Select(SwitchAt);
+        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, SwitchAt);
         return name == "" || _target.Pick(name);
     }
     public List<string> TargetKeys => _target.VisibleKeys;
@@ -2340,11 +2356,18 @@ public sealed partial class QueueWindow
     static string SellChoice => Lang.T("window.choice.sell", "Sell from the bank");
     static string EquipChoice => Lang.T("window.choice.equip", "Equip");
     static string SwitchChoice => Lang.T("window.choice.go_to", "Go to a saved queue");
-    bool Selling => _skillPick.Selected >= 0 && _skillPick.Selected == _skills.Count;
-    bool Equipping => _skillPick.Selected >= 0 && _skillPick.Selected == _skills.Count + 1;
-    bool Switching => _skillPick.Selected >= 0 && _skillPick.Selected == _skills.Count + 2;
-    /// <summary>A step that is not an action: sell, equip, go to a saved queue.</summary>
-    bool Pseudo => Selling || Equipping || Switching;
+    static string UnequipChoice => Lang.T("window.choice.unequip", "Unequip");
+    // (the choices after the skills, in the list's order: sell, equip, unequip (0.22.0), go to a saved queue)
+    int SellAt => _skills.Count;
+    int EquipAt => _skills.Count + 1;
+    int UnequipAt => _skills.Count + 2;
+    int SwitchAt => _skills.Count + 3;
+    bool Selling => _skillPick.Selected >= 0 && _skillPick.Selected == SellAt;
+    bool Equipping => _skillPick.Selected >= 0 && _skillPick.Selected == EquipAt;
+    bool Unequipping => _skillPick.Selected >= 0 && _skillPick.Selected == UnequipAt;
+    bool Switching => _skillPick.Selected >= 0 && _skillPick.Selected == SwitchAt;
+    /// <summary>A step that is not an action: sell, equip, unequip, go to a saved queue.</summary>
+    bool Pseudo => Selling || Equipping || Unequipping || Switching;
     bool Astrology => !Pseudo && _skillPick.Selected >= 0 && _skillPick.Selected < _skills.Count
         && _skills[_skillPick.Selected].Action is GamesByMalcs.Melvor2.Entities.Astrology.AstrologyActionComponent;
     bool EquipIsLoadout => _target.Selected?.Value.Id.StartsWith(Step.LoadoutPrefix, StringComparison.Ordinal) == true;
@@ -2393,7 +2416,7 @@ public sealed partial class QueueWindow
     void UntilChanged()
     {
         PaintThenEquip();
-        bool selling = Selling, equipping = Equipping, switching = Switching, pseudo = selling || equipping || switching;
+        bool selling = Selling, equipping = Equipping, unequipping = Unequipping, switching = Switching, pseudo = selling || equipping || unequipping || switching;
         _target.Control.Visible = !selling;
         _useNow.Visible = _untilPick.Visible = !pseudo;
         ShowMode();
@@ -2427,6 +2450,9 @@ public sealed partial class QueueWindow
                 : tool ? Lang.T("window.toolbelt_keep_tip", "How many to keep in the bank: 0 puts all of them in the toolbelt.")
                 : Lang.T("window.arrows_bolts_javelins_other_stacks", "For arrows, bolts, javelins and other stacks: how many to keep in the bank (0 puts all of them on).\nOther gear is simply put on.");
             _pseudoNote.Text = switching ? Lang.T("window.queue_goes_with_saved_queue", "the queue goes on with this saved queue once every step before it is over (in every lane)")
+                : unequipping ? (_target.Selected?.Key.StartsWith(ToolKeyPrefix, StringComparison.Ordinal) == true
+                    ? Lang.T("window.unequip_toolbelt_note", "takes all of it out of the toolbelt and back to the bank, also while the game is closed")
+                    : Lang.T("window.unequip_gear_note", "takes it off and puts it back in the bank while the game is open"))
                 : equipping && EquipIsLoadout ? Lang.T("window.switches_loadout_gear_food_prayers", "switches to this loadout (gear, food, prayers and spells) while the game is open")
                 : tool ? Lang.T("window.toolbelt_puts_from_bank", "puts it from the bank into its toolbelt slot, also while the game is closed")
                 : bait ? Lang.F("window.makes_bait_skill_uses", "makes it the bait {skill} uses, as its own bait box does, also while the game is closed", ("skill", BaitSkillName(_target.Selected?.Value.Extra ?? "")))
@@ -2735,6 +2761,54 @@ public sealed partial class QueueWindow
         return entries;
     }
 
+    /// <summary>
+    /// For the Unequip step (0.22.0): what is worn and what sits in a toolbelt now first, then every other piece of gear
+    /// and toolbelt item by kind, dimmed but still to be picked (a step before it may put it on). One Style's rare items
+    /// only while the character has them, as in the Equip list.
+    /// </summary>
+    static List<PickEntry<Target>> UnequipEntries(Game game)
+    {
+        var worn = new List<PickEntry<Target>>();
+        var gear = new List<PickEntry<Target>>();
+        var inBelt = new List<PickEntry<Target>>();
+        var tools = new List<PickEntry<Target>>();
+        GamesByMalcs.Melvor2.Entities.Combat.CombatEntity? combat = game.Entities.TryGetObjectById("MelvorBase:Combat", out GameEntity? e) ? e as GamesByMalcs.Melvor2.Entities.Combat.CombatEntity : null;
+        GamesByMalcs.Melvor2.Entities.Bank.BankEntity? bank = game.Entities.TryGetObjectById("MelvorBase:Bank", out GameEntity? b) ? b as GamesByMalcs.Melvor2.Entities.Bank.BankEntity : null;
+        string wornGroup = Lang.T("window.unequip.worn_now", "Worn now"), beltGroup = Lang.T("window.toolbelt_in_it_now", "In the toolbelt now");
+        var bySlot = Queue.ToolbeltsBySlot(game);
+        var belts = Queue.AllToolbelts(game);
+        foreach (Item item in game.Data.GetDataRegistryOutput<Item>().GetAllObjects())
+        {
+            if (item.Capabilities.TryGet<ToolbeltCapability>(out var tool) && bySlot.TryGetValue(tool.FitsInSlot, out var first))
+            {
+                // (the toolbelt that holds it now, when one does: the step takes it out of that one)
+                var belt = belts.FirstOrDefault(t => t.Toolbelt.IsItemEquipped(item)) ?? first;
+                string toolName = item.DisplayName.GetPluralText(1), skill = belt.Entity.DisplayName.Text, slot = tool.FitsInSlot.DisplayName.Text;
+                int on = Math.Max(0, belt.Toolbelt.GetEquippedQuantity(item));
+                string tip = Lang.F("window.unequip_toolbelt_tip", "Comes out of the {slot} slot of the {skill} toolbelt, back to the bank.", ("slot", slot), ("skill", skill));
+                var entry = new PickEntry<Target>(ToolKeyPrefix + item.Id, toolName, new Target(item.Id, toolName, belt.Entity.Id),
+                    on > 0 ? beltGroup : Lang.F("window.toolbelt_group", "{skill} toolbelt", ("skill", skill)), on > 0 ? skill : slot, item.Icon, tool.FitsInSlot.Icon,
+                    on > 0 ? Lang.F("window.toolbelt_on", "{on:N0} in the toolbelt", ("on", on)) : "", tip, Muted: on <= 0, Keywords: "toolbelt " + skill + " " + slot);
+                (on > 0 ? inBelt : tools).Add(entry);
+            }
+            if (!item.Capabilities.TryGet<GamesByMalcs.Melvor2.Components.Equipment.EquipmentCapability>(out var equip)) continue;
+            string name = item.DisplayName.GetPluralText(1);
+            int wornCount = combat?.Equipment.IsItemEquipped(item) == true ? Math.Max(1, combat.Equipment.GetEquippedQuantity(item)) : 0;
+            if (Rares.Is(item) && wornCount <= 0 && (bank?.Inventory.GetQuantity(item) ?? 0) <= 0) continue;   // (sold: One Style keeps it until a restart)
+            string type = equip.Type.DisplayName.Text;
+            string hint = wornCount <= 0 ? "" : equip.CanEquipQuantity ? Lang.F("window.unequip.worn_count", "{count:N0} worn", ("count", wornCount)) : Lang.T("window.gear.worn", "worn");
+            var gearEntry = new PickEntry<Target>(item.Id, name, new Target(item.Id, name, ""), wornCount > 0 ? wornGroup : type, wornCount > 0 ? type : "", item.Icon, equip.Type.Icon,
+                hint, Rares.Is(item) ? Rares.Tooltip(item) : "", Muted: wornCount <= 0, Keywords: type);
+            (wornCount > 0 ? worn : gear).Add(gearEntry);
+        }
+        var entries = new List<PickEntry<Target>>();
+        entries.AddRange(worn.OrderBy(g => g.Subgroup, StringComparer.OrdinalIgnoreCase).ThenBy(g => g.Text, StringComparer.OrdinalIgnoreCase));
+        entries.AddRange(inBelt.OrderBy(t => t.Subgroup, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Text, StringComparer.OrdinalIgnoreCase));
+        entries.AddRange(gear.OrderBy(g => g.Group, StringComparer.OrdinalIgnoreCase).ThenBy(g => g.Text, StringComparer.OrdinalIgnoreCase));
+        entries.AddRange(tools.OrderBy(t => t.Group, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Subgroup, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Text, StringComparer.OrdinalIgnoreCase));
+        return entries;
+    }
+
     /// <summary>For the "go to a saved queue" step: the saved queues (not the automatic copy of unsaved steps).</summary>
     static List<PickEntry<Target>> SavedQueueEntries()
     {
@@ -2851,6 +2925,18 @@ public sealed partial class QueueWindow
                 Amount = stack ? _amount.Value : 0, Subject = stack ? "stack" : "", Lane = NewLane,
             };
             Put(equip);
+            return;
+        }
+        if (Unequipping)
+        {
+            if (_target.Selected is not { Enabled: true } off || off.Key == "") { Say(Lang.T("window.choose_what_unequip_first", "Choose what to take off first.")); return; }
+            bool tool = off.Key.StartsWith(ToolKeyPrefix, StringComparison.Ordinal);
+            string owner = tool && _game != null && _game.Entities.TryGetObjectById(off.Value.Extra, out GameEntity? belt) && belt != null ? belt.DisplayName.Text : "";
+            Put(new Step
+            {
+                Entity = Step.UnequipEntity, TargetId = off.Value.Id, Subject = tool ? Step.ToolbeltStack : "", Lane = NewLane,
+                Extra = tool ? off.Value.Extra : "", SubjectName = owner, Name = $"Unequip: {off.Text}",
+            });
             return;
         }
         if (Switching)
@@ -2984,9 +3070,10 @@ public sealed partial class QueueWindow
         Step s = Queue.Steps[index];
         int skill = s.Entity switch
         {
-            Step.SellEntity => _skills.Count,
-            Step.EquipEntity => _skills.Count + 1,
-            Step.SwitchEntity => _skills.Count + 2,
+            Step.SellEntity => SellAt,
+            Step.EquipEntity => EquipAt,
+            Step.UnequipEntity => UnequipAt,
+            Step.SwitchEntity => SwitchAt,
             _ => _skills.FindIndex(x => x.Entity.Id == s.Entity),
         };
         if (skill < 0) { Say(Lang.T("window.step_skill_not_list_here", "This step's skill is not on the list here, so it cannot be edited (remove it and add it again).")); return; }
@@ -2994,11 +3081,12 @@ public sealed partial class QueueWindow
         _skillPick.Select(skill);
         FillKinds(_untilPick, withStops: true);
         FillOrKinds();
-        string wantKey = s.IsFood ? FoodKeyPrefix + s.TargetId : s.IsBait ? BaitKeyPrefix + s.TargetId : s.IsToolbelt ? ToolKeyPrefix + s.TargetId : Catalog.Key(s.TargetId, s.Extra);
+        string wantKey = s.IsFood ? FoodKeyPrefix + s.TargetId : s.IsBait ? BaitKeyPrefix + s.TargetId : s.IsToolbelt || s.IsUnequipToolbelt ? ToolKeyPrefix + s.TargetId
+            : s.IsUnequip ? s.TargetId : Catalog.Key(s.TargetId, s.Extra);
         FillTargets(wantKey, suggest: false);
         // Equip for an item (or loadout) this game does not have: shown as missing, not swapped for the list's first entry
         // (saving then asks for a choice instead of quietly turning the step into another one).
-        if (Equipping && _target.SelectedKey != wantKey) _target.ShowMissing(wantKey, Lang.F("window.not_game", "{name} (not in this game)", ("name", s.Name)));
+        if ((Equipping || Unequipping) && _target.SelectedKey != wantKey) _target.ShowMissing(wantKey, Lang.F("window.not_game", "{name} (not in this game)", ("name", s.Name)));
         string foodNote = "";
         if (s.IsFood)
         {
@@ -3151,8 +3239,8 @@ public sealed partial class QueueWindow
     /// <summary>For tests: the Equip face with a food and the skill that eats it, as the clicks do it; the skills offered.</summary>
     public bool ChooseFood(string itemId, string skillId)
     {
-        _skillPick.Select(_skills.Count + 1);
-        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, _skills.Count + 1);
+        _skillPick.Select(EquipAt);
+        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, EquipAt);
         if (!_target.Pick(FoodKeyPrefix + itemId)) return false;
         for (int i = 0; i < _foodSkill.ItemCount; i++)
             if (_foodSkill.GetItemMetadata(i).AsString() == skillId) { _foodSkill.Select(i); return _foodSkill.Visible; }

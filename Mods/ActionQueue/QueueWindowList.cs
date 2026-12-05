@@ -424,12 +424,12 @@ public sealed partial class QueueWindow
     Texture2D? IconOf(Step step)
     {
         if (_game == null || step.IsSwitch) return null;
-        string key = step.IsSell || step.IsEquip ? "item|" + step.TargetId : "skill|" + step.Entity;
+        string key = step.IsSell || step.IsEquip || step.IsUnequip ? "item|" + step.TargetId : "skill|" + step.Entity;
         if (_icons.TryGetValue(key, out Texture2D? known)) return known;
         Texture2D? icon = null;
         try
         {
-            if (step.IsSell || step.IsEquip)
+            if (step.IsSell || step.IsEquip || step.IsUnequip)
                 icon = _game.Data.GetDataRegistryOutput<Item>().GetAllObjects().FirstOrDefault(i => i.Id == step.TargetId)?.Icon;
             else if (_game.Entities.TryGetObjectById(step.Entity, out GameEntity? skill) && skill != null)
                 icon = skill.Icon;
@@ -449,7 +449,7 @@ public sealed partial class QueueWindow
     /// <summary>What "then equip" would put on for the chosen recipe now (null: nothing, and the box is hidden).</summary>
     Step? ThenEquipStep()
     {
-        if (_game == null || _editing != null || Selling || Equipping || Switching || _skillPick.Selected < 0 || _skillPick.Selected >= _skills.Count) return null;
+        if (_game == null || _editing != null || Pseudo || _skillPick.Selected < 0 || _skillPick.Selected >= _skills.Count) return null;
         if (_mode.Visible && _mode.ButtonPressed) return null;   // (the anvil's way of making gives none of the product)
         if (_target.Selected is not { } chosen) return null;
         Item? item;

@@ -301,7 +301,7 @@ public static partial class Queue
                 if (step.Amount >= 0) stock[step.TargetId] = Math.Min(Have(step.TargetId), step.Amount);
                 continue;
             }
-            if (step.IsEquip) { unsure.Add(step.TargetId); continue; }
+            if (step.IsEquip || step.IsUnequip) { unsure.Add(step.TargetId); continue; }
             Maker? m = MakerFor(game, step);
             if (m == null) { anything = true; continue; }
             string product = m.Product.Id;

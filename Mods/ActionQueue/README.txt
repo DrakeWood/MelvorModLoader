@@ -1,4 +1,4 @@
-Action Queue 0.21.0  -  a mod for Melvor Idle 2
+Action Queue 0.22.0  -  a mod for Melvor Idle 2
 ==============================================
 
 Chains actions: do one thing until a goal is reached, then start the next. For example:
@@ -76,9 +76,9 @@ columns' widths; a double-click on one puts the normal widths back. All of it is
      holds, or makes the bait the one Fishing uses; gear waits for the game to be open, the
      toolbelt and the bait do not (see EQUIP and BAIT).
   3. "Add step". Repeat for the next steps, then "Start the queue".
-  A step can also sell, equip, or go on with a saved queue: choose "Sell from the bank",
-  "Equip" or "Go to a saved queue" at the end of the skill list (see SELLING, EQUIP and
-  GO TO A SAVED QUEUE).
+  A step can also sell, equip, take something off, or go on with a saved queue: choose
+  "Sell from the bank", "Equip", "Unequip" or "Go to a saved queue" at the end of the skill
+  list (see SELLING, EQUIP, UNEQUIP and GO TO A SAVED QUEUE).
 While the queue runs, one line at the top of the screen shows the current step.
 The list's Time column shows how long a running step has been at it, and how long a finished
 one took. Only the time a step really runs counts, not the time it waits for materials or a
@@ -205,7 +205,8 @@ planner's Add button). Lanes are queues of their own that run at the same time:
   - "Start over at the end" works per lane: a short lane starts again as soon as it is
     through and does not wait for a long one. Under the list, "Lanes that start over" has a
     box per lane: untick one and that lane runs once and stays finished while the others
-    keep going round.
+    keep going round. A lane whose round did nothing but Equip and Unequip steps stays
+    finished as well (see UNEQUIP).
   - As many lanes run at once as Multitask has room for; two lanes that use the same skill
     take turns. With every step in lane 1 the queue works as one list, as before.
   - Up to 16 lanes: the list offers as many lanes as Multitask runs actions at once (at
@@ -306,6 +307,31 @@ Example (start over at the end ON): Equip: Rabbit Oven Mitts -> Cooking: Shrimp 
 Rabbit Oven Mitts is left in the toolbelt -> again. Each round puts in what the bank has, so
 the mitts are always in use. Once the bank has none left, a round has nothing to do and the
 queue ends. Tick "or" and add "a toolbelt item runs out" for a potion to watch both.
+To take a potion or a tool out again, use an Unequip step (see UNEQUIP).
+
+
+UNEQUIP
+-------
+Choose "Unequip" right under "Equip" in the skill list, then what to take off. What you are
+wearing and what sits in a toolbelt now are at the top of the list; everything else follows,
+greyed out but still there to pick (a step before it may put it on).
+  - A toolbelt item (potion, oven mitts, utility, tool) comes out of its slot, all of it, and
+    goes back to the bank. This also works while the game is closed, like putting it in. It
+    is taken out of the toolbelt of the skill the step names, never out of another one.
+  - Gear comes off and goes back to the bank, a stack of arrows whole. Only while the game is
+    open, like putting it on.
+  - A combat loadout brings its own gear and toolbelt, and only the loadout in use is touched.
+    To take something out of another loadout, switch to it first (an Equip step can do that).
+  - Nothing to take off (not worn, or not in the toolbelt) simply ends the step, so a queue
+    that starts over can take the same thing off every round.
+  - If the bank has no room for it, it stays where it is, the step says "bank full" and the
+    queue goes on. Keep a free bank slot (or a placeholder) for it.
+  - It waits for the steps before it, like Equip, and "only if" works with it too.
+  - With "start over at the end" on, a round in which only Equip and Unequip steps did
+    something does not start over: the queue ends. Putting a potion in and taking it out
+    again would otherwise go on for ever once the work in between has nothing left to do.
+Example: Equip: Cooking potion -> Cooking: Shrimp for 30 minutes -> Unequip: Cooking potion.
+What is left of the potion goes back to the bank instead of being used by the next cooking.
 
 
 GO TO A SAVED QUEUE
@@ -498,11 +524,13 @@ Press "Saved queues" at the top of the window.
     "when a round is over", AQ4:...; with a step of three or four goals, AQ5:...; with a
     toolbelt item or "a toolbelt item runs out", AQ6:...; with an Agility technique as a level
     goal, AQ7:...; with a step's "only if", AQ8:...; with "below", "fewer than" or two items
-    compared in it, AQ9:...; with a bait for Fishing, AQ10:...). Paste it in a chat. A
+    compared in it, AQ9:...; with a bait for Fishing, AQ10:...; with an Unequip step,
+    AQ11:...). Paste it in a chat. A
     version older than 0.10 cannot read an AQ2 code, one older than 0.12 an AQ3 code, one
     older than 0.13 an AQ4 code, one older than 0.15 an AQ5 code, one older than 0.17 an AQ6
     code, one older than 0.18 an AQ7 code, one older than 0.19 an AQ8 code, one older than
-    0.20 an AQ9 code and one older than 0.21 an AQ10 code: it
+    0.20 an AQ9 code, one older than 0.21 an AQ10 code and one older than 0.22 an AQ11
+    code: it
     refuses it instead of running the queue without those parts. A code made by a newer version
     than yours says so: update the mod to read it.
   - To use somebody's code: paste it into the box and press Import, then Load it.
@@ -543,7 +571,8 @@ GOOD TO KNOW
     - Gear and food are still only changed while the game is open: an equip step waits for
       that, and the steps after it wait with it. Toolbelt items (since 0.17.0) and fishing
       bait (since 0.21.0) are the exceptions: an Equip step puts a potion or oven mitts in, or
-      changes the bait, while the game is closed too.
+      changes the bait, while the game is closed too, and an Unequip step (0.22.0) takes a
+      toolbelt item out then too.
     - If your character dies in a fight while the game is closed, the queue pauses, as it does
       while the game is open.
     - A paused fight (a boss that waits for you, or the game's pause button) stays paused
@@ -615,6 +644,7 @@ Several steps at once, dragging, copy and paste, "Save selected", the skill pict
 left, the material warning and "then equip it" (0.21.0) were asked for by boboteatea on Nexus,
 Lizlet found the Astral ring that the queue should not have made, and MrTimcakes asked for the
 fishing bait. Thank you!
+The Unequip step (0.22.0) was asked for by rmobis on Nexus. Thank you!
 
 
 UNINSTALL

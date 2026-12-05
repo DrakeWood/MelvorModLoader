@@ -182,8 +182,18 @@ public sealed class Step : IGoal
     /// </summary>
     public const string BaitSubject = "bait";
     [JsonIgnore] public bool IsBait => IsEquip && Subject == BaitSubject && !TargetId.StartsWith(LoadoutPrefix, StringComparison.Ordinal);
+    /// <summary>
+    /// An "unequip" step (0.22.0, asked for on Nexus): TargetId is an item that is worn or sits in a toolbelt; all of it
+    /// goes back to the bank. Subject <see cref="ToolbeltStack"/> with Extra the skill whose toolbelt was picked (and
+    /// SubjectName its name) for a toolbelt item, "" for gear. Its own entity, not a Subject of Equip: an older version
+    /// then skips it as unknown instead of putting the item on.
+    /// </summary>
+    public const string UnequipEntity = "ActionQueue:Unequip";
+    [JsonIgnore] public bool IsUnequip => Entity == UnequipEntity;
+    /// <summary>An Unequip step for a toolbelt item (not gear).</summary>
+    [JsonIgnore] public bool IsUnequipToolbelt => IsUnequip && Subject == ToolbeltStack;
     /// <summary>A step that is not an action: it takes no place, is over at once, and waits for the steps before it.</summary>
-    [JsonIgnore] public bool IsInstant => IsSell || IsEquip || IsSwitch;
+    [JsonIgnore] public bool IsInstant => IsSell || IsEquip || IsUnequip || IsSwitch;
 
     /// <summary>What happened to this step in the current run, in words (not saved).</summary>
     public string State = "";
@@ -220,6 +230,8 @@ public sealed class Step : IGoal
 
     [JsonIgnore] string GoalAlone => IsSell ? (Amount <= 0 ? Lang.T("goal.sell_all", "sell all of them") : Lang.F("goal.sell_all_but", "sell all but {amount:N0}", ("amount", Amount)))
         : IsSwitch ? GoOnText()
+        : IsUnequipToolbelt ? Lang.F("goal.unequip_toolbelt", "take it out of the {skill} toolbelt", ("skill", SubjectName != "" ? SubjectName : Extra))
+        : IsUnequip ? Lang.T("goal.unequip_gear", "take it off")
         : IsFood ? Lang.F("goal.as_food_for", "as the food for {skill}", ("skill", SubjectName != "" ? SubjectName : Extra))
         : IsBait ? Lang.F("goal.as_bait_for", "as {skill} bait", ("skill", SubjectName != "" ? SubjectName : Extra))
         : IsToolbelt ? (Subject == ToolbeltOne ? Lang.F("goal.toolbelt_one", "put it in the {skill} toolbelt", ("skill", SubjectName != "" ? SubjectName : Extra))
@@ -391,7 +403,7 @@ public static partial class Queue
         // a fight step's name starts with the skill ("Combat: Dungeon: Chicken Coop")
         int colon = name.IndexOf(": ", StringComparison.Ordinal);
         if (colon > 0 && Shown1(name[(colon + 2)..]) is { } rest && !name.StartsWith("Sell: ", StringComparison.Ordinal)
-            && !name.StartsWith("Equip: ", StringComparison.Ordinal) && !name.StartsWith("Loadout: ", StringComparison.Ordinal))
+            && !name.StartsWith("Equip: ", StringComparison.Ordinal) && !name.StartsWith("Unequip: ", StringComparison.Ordinal) && !name.StartsWith("Loadout: ", StringComparison.Ordinal))
             return name[..(colon + 2)] + rest;
         return Shown1(name) ?? name;
     }
@@ -401,6 +413,7 @@ public static partial class Queue
         string? After(string english) => name.StartsWith(english, StringComparison.Ordinal) ? name[english.Length..] : null;
         if (After("Sell: ") is { } sell) return Lang.F("step.name.sell", "Sell: {item}", ("item", sell));
         if (After("Equip: ") is { } equip) return Lang.F("step.name.equip", "Equip: {item}", ("item", equip));
+        if (After("Unequip: ") is { } unequip) return Lang.F("step.name.unequip", "Unequip: {item}", ("item", unequip));
         if (After("Loadout: ") is { } loadout) return Lang.F("step.name.loadout", "Loadout: {loadout}", ("loadout", loadout));
         if (After("Go to saved queue: ") is { } go) return Lang.F("step.name.go_to", "Go to saved queue: {queue}", ("queue", go));
         if (After("Dungeon: ") is { } dungeon) return Lang.F("step.name.dungeon", "Dungeon: {dungeon}", ("dungeon", dungeon));
@@ -444,6 +457,13 @@ public static partial class Queue
     /// undone and done again for ever, so it does not count as "something was done" for saved queues that go round.
     /// </summary>
     static bool s_workedThisRound;
+    /// <summary>
+    /// A step that counts as real work when the queue looks at what a round did: not an equip or an unequip (0.22.0: with
+    /// both in one queue, "put it on, take it off" would otherwise keep a queue that goes round busy for ever).
+    /// </summary>
+    static bool Worked(Step s) => s.Ran && !s.IsEquip && !s.IsUnequip;
+    /// <summary>True while an Unequip puts things back in the bank: that is not something gained (a "make N more" step does not count it).</summary>
+    static bool s_takingBack;
     static volatile bool s_died;   // set from the game's own thread too (a death while offline progress is computed)
     /// <summary>True after a pause: the next Start carries on (finished steps stay finished, wherever they are now).</summary>
     static bool s_resume;
@@ -891,7 +911,7 @@ public static partial class Queue
         if (Bank(game) is { } bank)
             bank.Inventory.ItemQuantityChanged += (_, e) =>
             {
-                if (!ReferenceEquals(game, s_game) || e.QuantityChange <= 0) return;
+                if (!ReferenceEquals(game, s_game) || e.QuantityChange <= 0 || s_takingBack) return;
                 lock (s_gained) s_gained[e.Item.Id] = s_gained.GetValueOrDefault(e.Item.Id) + e.QuantityChange;
             };
         Running = false;
@@ -1026,9 +1046,9 @@ public static partial class Queue
         s_savedCapacity = snap.Capacity;
         s_savedLocked = snap.Locked;
         s_ranThisRound = snap.RanThisRound;
-        s_workedThisRound = snap.RanThisRound;
+        s_workedThisRound = snap.RanThisRound && Steps.Any(Worked);
         s_laneRan.Clear();
-        foreach (Step s in Steps.Where(s => s.Ran)) s_laneRan.Add(LaneOf(s));
+        foreach (Step s in Steps.Where(Worked)) s_laneRan.Add(LaneOf(s));
         s_idleOwned = snap.IdleOwned && Idle != null && Targets.Find(game, Idle.Entity) is { } idle && Targets.IsDoing(idle, IdleTarget(Idle));
         SetIndex();
         Restored = string.Join(",", Steps.Select(s => s.Run)) + (Running ? " running" : " paused");
@@ -1200,7 +1220,7 @@ public static partial class Queue
         if (LaneOf(step) == lane) return;
         step.Lane = lane;
         if (Running && step.Run == RunState.Waiting) { step.Run = RunState.Idle; Say(step, StepStatus.None, ""); }
-        if (step.Ran) s_laneRan.Add(lane);
+        if (Worked(step)) s_laneRan.Add(lane);
         if (Running) LineUpAgain();
         Trace($"{Number(step)}: now in lane {lane}");
         Save();
@@ -1589,6 +1609,13 @@ public static partial class Queue
                 // (only the step's own goal: an "or" goal for such an item is left out and the step runs to its other goals)
                 if (step.Until == Until.ToolRunsOut && ToolbeltOfItem(s_game, step, step) == null) continue;
                 if (step.IsEquip) { if (step.TargetId.StartsWith(Step.LoadoutPrefix, StringComparison.Ordinal) || ItemOf(s_game, step.TargetId) != null) known++; continue; }
+                // unequip (0.22.0): gear, or an item a toolbelt of this game has a slot for
+                if (step.IsUnequip)
+                {
+                    if (ItemOf(s_game, step.TargetId) is { } off && (step.IsUnequipToolbelt ? ToolbeltFor(s_game, off, step.Extra) != null
+                        : off.Capabilities.TryGet<GamesByMalcs.Melvor2.Components.Equipment.EquipmentCapability>(out _))) known++;
+                    continue;
+                }
                 ActionComponent? action = Targets.Find(s_game, step.Entity);
                 if (action != null && Targets.All(action).Any(t => t.Id == step.TargetId && t.Extra == step.Extra)) known++;
             }
@@ -1648,9 +1675,9 @@ public static partial class Queue
         s_emptyVisited.Clear();   // (the saved queues left without doing anything, in one run)
         lock (s_handStops) s_handStops.Clear();
         s_ranThisRound = resume && Steps.Any(s => s.Run == RunState.Done && s.Ran);
-        s_workedThisRound = s_ranThisRound;
+        s_workedThisRound = resume && Steps.Any(s => s.Run == RunState.Done && Worked(s));
         s_laneRan.Clear();
-        if (resume) foreach (Step s in Steps.Where(s => s.Run == RunState.Done && s.Ran)) s_laneRan.Add(LaneOf(s));
+        if (resume) foreach (Step s in Steps.Where(s => s.Run == RunState.Done && Worked(s))) s_laneRan.Add(LaneOf(s));
         SetIndex();
         Note = "";
         // An idle action left running from the last time belongs to the player now: the queue does not take it over.
@@ -1901,7 +1928,8 @@ public static partial class Queue
         {
             // The queue's stop, looked at when a round is over: the round is over now.
             if (StopAtEnd && StopReached(game)) StopForGood(game);
-            else if (Repeat && s_ranThisRound && !LaneMode)
+            // (0.22.0: only a round with real work in it goes round again; equips and unequips alone do not.)
+            else if (Repeat && s_workedThisRound && !LaneMode)
             {
                 if (s_workedThisRound) s_emptyVisited.Clear();   // this round did something: queues that follow it are not going round for nothing
                 s_ranThisRound = false;
@@ -2346,6 +2374,7 @@ public static partial class Queue
     {
         if (step.IsSell) { Sell(game, step); return; }
         if (step.IsEquip) { Equip(game, step); return; }
+        if (step.IsUnequip) { Unequip(game, step); return; }
         if (step.IsSwitch) { SwitchTo(game, step); return; }
         if (!TakeIf(game, step)) return;
         // Offline progress without the fight's music held (see Offline.FightsAllowed): a fight is neither started nor
@@ -2558,7 +2587,7 @@ public static partial class Queue
             if (combat.Loadouts.CurrentLoadout == loadout) { End(step, StepStatus.Done, Lang.F("queue.done_already_use", "done: '{name}' is already in use", ("name", loadout.Name))); return; }
             combat.Loadouts.SwapToLoadout(loadout.Data);
             bool swapped = combat.Loadouts.CurrentLoadout == loadout;
-            if (swapped) { step.Ran = true; s_ranThisRound = true; s_laneRan.Add(LaneOf(step)); }
+            if (swapped) { step.Ran = true; s_ranThisRound = true; }
             if (swapped) End(step, StepStatus.Done, Lang.F("queue.done_switched", "done: switched to '{name}'", ("name", loadout.Name)));
             else End(step, StepStatus.Skipped, Lang.T("queue.skipped_game_did_not_switch", "skipped: the game did not switch the loadout"));
             return;
@@ -2582,7 +2611,7 @@ public static partial class Queue
         int before = combat.Equipment.GetEquippedQuantity(item);
         combat.ItemEquipping.EquipItem(item, quantity, slot.Slot.Slot);
         int after = combat.Equipment.GetEquippedQuantity(item);
-        if (after > before) { step.Ran = true; s_ranThisRound = true; s_laneRan.Add(LaneOf(step)); }
+        if (after > before) { step.Ran = true; s_ranThisRound = true; }
         if (after > before) End(step, StepStatus.Done, stack ? Lang.F("queue.done_equipped_now", "done: equipped {added:N0} {name} ({after:N0} on now)", ("added", after - before), ("name", name), ("after", after)) : Lang.F("queue.done_equipped", "done: equipped {item}", ("item", item.DisplayName.GetPluralText(1))));
         else End(step, StepStatus.Skipped, Lang.F("queue.skipped_game_did_not_equip", "skipped: the game did not equip {name}", ("name", name)));
     }
@@ -2634,7 +2663,7 @@ public static partial class Queue
         if (have <= 0) { End(step, StepStatus.Skipped, Lang.F("queue.skipped_no_bank", "skipped: no {name} in the bank", ("name", name))); return; }
         slot.SelectFood(item);
         bool selected = slot.SelectedFood?.Item == item;
-        if (selected) { step.Ran = true; s_ranThisRound = true; s_laneRan.Add(LaneOf(step)); }
+        if (selected) { step.Ran = true; s_ranThisRound = true; }
         if (selected) End(step, StepStatus.Done, Lang.F("queue.done_now_eats_bank", "done: {skill} now eats {name} ({have:N0} in the bank)", ("skill", skill), ("name", name), ("have", have)));
         else End(step, StepStatus.Skipped, Lang.F("queue.skipped_game_did_not_give", "skipped: the game did not give {skill} the {name}", ("skill", skill), ("name", name)));
     }
@@ -2678,7 +2707,7 @@ public static partial class Queue
         if (slot.SelectedBait == item) { End(step, StepStatus.Done, Lang.F("queue.done_already_bait_bank", "done: {skill} already uses {name} ({have:N0} in the bank)", ("skill", skill), ("name", name), ("have", have))); return; }
         slot.SelectBait(item);
         bool selected = slot.SelectedBait == item;
-        if (selected) { step.Ran = true; s_ranThisRound = true; s_laneRan.Add(LaneOf(step)); }
+        if (selected) { step.Ran = true; s_ranThisRound = true; }
         if (selected) End(step, StepStatus.Done, Lang.F("queue.done_now_bait_bank", "done: {skill} now uses {name} ({have:N0} in the bank)", ("skill", skill), ("name", name), ("have", have)));
         else End(step, StepStatus.Skipped, Lang.F("queue.skipped_game_did_not_give", "skipped: the game did not give {skill} the {name}", ("skill", skill), ("name", name)));
     }
@@ -2707,6 +2736,9 @@ public static partial class Queue
         return all.FirstOrDefault(t => t.Entity.Id == entityId && t.Toolbelt.GetAvailableSlotsForItem(item).Count > 0)
             ?? all.FirstOrDefault(t => t.Toolbelt.GetAvailableSlotsForItem(item).Count > 0);
     }
+
+    /// <summary>For the window: every skill's toolbelt.</summary>
+    internal static List<ToolbeltEquippingComponent> AllToolbelts(Game game) => Toolbelts(game);
 
     /// <summary>A skill's own toolbelt (null: none).</summary>
     internal static ToolbeltComponent? ToolbeltOfSkill(Game game, string entityId) =>
@@ -2796,11 +2828,82 @@ public static partial class Queue
         IActiveToolbeltSlot slot = slots.FirstOrDefault(a => a.Equipped?.Item == item) ?? slots.FirstOrDefault(a => a.Equipped == null) ?? slots[0];
         belt.EquipItem(item, quantity, slot.Slot);
         int after = Math.Max(0, toolbelt.GetEquippedQuantity(item));
-        if (after > before) { step.Ran = true; s_ranThisRound = true; s_laneRan.Add(LaneOf(step)); }
+        if (after > before) { step.Ran = true; s_ranThisRound = true; }
         if (after > before) End(step, StepStatus.Done, stack
             ? Lang.F("queue.done_toolbelt_now", "done: put {added:N0} {name} in the {skill} toolbelt ({after:N0} in it now)", ("added", after - before), ("name", name), ("skill", skill), ("after", after))
             : Lang.F("queue.done_toolbelt_one", "done: put {item} in the {skill} toolbelt", ("item", item.DisplayName.GetPluralText(1)), ("skill", skill)));
         else End(step, StepStatus.Skipped, Lang.F("queue.skipped_game_did_not_toolbelt", "skipped: the game did not put {name} in the toolbelt", ("name", name)));
+    }
+
+    // ---------------------------------------------------------------- unequip (0.22.0, asked for on Nexus)
+
+    /// <summary>
+    /// An "unequip" step: once what comes before it is over, takes the item out of its toolbelt slot (or off, for gear)
+    /// and puts all of it back in the bank, through the game's own Unequip (the slot popup's button does the same). The
+    /// toolbelt also while the game is closed, as its Equip does; gear only while the game is open. Nothing to take off
+    /// simply ends the step, so a queue that goes round can take the same item off every round.
+    /// </summary>
+    static void Unequip(Game game, Step step)
+    {
+        if (EarlierAtWork(step)) { Wait(step, Lang.T("queue.waiting_steps_before_finish", "waiting: for the steps before it to finish")); return; }
+        if (!TakeIf(game, step)) return;
+        if (!(step.IsUnequipToolbelt && ToolbeltOffline) && !Targets.OnMainThread)
+        {
+            string later = Lang.T("queue.waits_game_open_equipment", "waits for the game to be open (equipment)");
+            if (step.State != later) { step.Run = RunState.Waiting; Say(step, StepStatus.Waiting, later); Trace($"{Number(step)}: {later}"); }
+            return;
+        }
+        if (ItemOf(game, step.TargetId) is not { } item) { End(step, StepStatus.Skipped, NoItem(step.TargetId)); return; }
+        string name = item.DisplayName.GetPluralText(2), one = item.DisplayName.GetPluralText(1);
+        if (step.IsUnequipToolbelt) { UnequipToolbelt(game, step, item, name); return; }
+        if (!item.Capabilities.TryGet<GamesByMalcs.Melvor2.Components.Equipment.EquipmentCapability>(out _)) { End(step, StepStatus.Skipped, Lang.F("queue.skipped_cannot_equipped", "skipped: {name} cannot be equipped", ("name", name))); return; }
+        if (!game.Entities.TryGetObjectById(CombatId, out GameEntity? e) || e is not CombatEntity combat) { End(step, StepStatus.Skipped, Lang.T("queue.skipped_game_has_no_equipment", "skipped: this game has no equipment")); return; }
+        // (the game keeps one slot per item: the slot that holds it, of the loadout in use)
+        var worn = combat.Equipment.GetAvailableSlotsForItem(item).FirstOrDefault(a => !a.Slot.IsEmpty && a.Slot.Equipped.Item == item);
+        if (worn == null) { End(step, StepStatus.Done, Lang.F("queue.done_unequip_not_worn", "done: {item} is not worn", ("item", one))); return; }
+        int before = combat.Equipment.GetEquippedQuantity(item);
+        s_takingBack = true;
+        try { combat.ItemEquipping.UnequipSlot(worn.Slot.Slot); }
+        finally { s_takingBack = false; }
+        // (the game only takes it off when the bank took it: a full bank leaves it on, and the queue goes on)
+        if (combat.Equipment.IsItemEquipped(item)) { End(step, StepStatus.Skipped, Lang.F("queue.skipped_unequip_bank_full", "skipped: bank full, {item} stayed on", ("item", before > 1 ? name : one))); return; }
+        step.Ran = true; s_ranThisRound = true;
+        End(step, StepStatus.Done, before > 1
+            ? Lang.F("queue.done_unequip_many", "done: took off {count:N0} {name}", ("count", before), ("name", name))
+            : Lang.F("queue.done_unequip_one", "done: took off {item}", ("item", one)));
+    }
+
+    /// <summary>
+    /// The toolbelt half of <see cref="Unequip"/>: only the step's own skill's toolbelt (the one its goal names), so
+    /// "out of the Cooking toolbelt" never empties another one. Any toolbelt that holds it only when that skill is gone.
+    /// </summary>
+    static void UnequipToolbelt(Game game, Step step, Item item, string name)
+    {
+        if (!item.Capabilities.TryGet<ToolbeltCapability>(out _)) { End(step, StepStatus.Skipped, Lang.F("queue.skipped_not_toolbelt", "skipped: {name} do not go in a toolbelt", ("name", name))); return; }
+        List<ToolbeltEquippingComponent> all = Toolbelts(game);
+        ToolbeltEquippingComponent? own = step.Extra != "" ? all.FirstOrDefault(t => t.Entity.Id == step.Extra) : null;
+        ToolbeltEquippingComponent? belt = own != null ? (own.Toolbelt.IsItemEquipped(item) ? own : null) : all.FirstOrDefault(t => t.Toolbelt.IsItemEquipped(item));
+        string one = item.DisplayName.GetPluralText(1);
+        if (belt == null)
+        {
+            End(step, StepStatus.Done, own != null
+                ? Lang.F("queue.done_unequip_not_in_skill_toolbelt", "done: no {name} in the {skill} toolbelt", ("name", name), ("skill", own.Entity.DisplayName.Text))
+                : Lang.F("queue.done_unequip_not_toolbelt", "done: no {name} in the toolbelt", ("name", name)));
+            return;
+        }
+        string skill = belt.Entity.DisplayName.Text;
+        IActiveToolbeltSlot? slot = belt.Toolbelt.GetAvailableSlotsForItem(item).FirstOrDefault(a => a.Equipped?.Item == item);
+        if (slot == null) { End(step, StepStatus.Skipped, Lang.F("queue.skipped_game_did_not_unequip_toolbelt", "skipped: the game did not take {name} out of the toolbelt", ("name", name))); return; }
+        int before = Math.Max(0, belt.Toolbelt.GetEquippedQuantity(item));
+        s_takingBack = true;
+        try { belt.UnequipSlot(slot.Slot); }
+        finally { s_takingBack = false; }
+        // (the game only takes it out when the bank took all of it: a full bank leaves it in, and the queue goes on)
+        if (belt.Toolbelt.IsItemEquipped(item)) { End(step, StepStatus.Skipped, Lang.F("queue.skipped_unequip_bank_full_toolbelt", "skipped: bank full, {item} stayed in the toolbelt", ("item", before > 1 ? name : one))); return; }
+        step.Ran = true; s_ranThisRound = true;
+        End(step, StepStatus.Done, before > 1
+            ? Lang.F("queue.done_unequip_toolbelt", "done: took {count:N0} {name} out of the {skill} toolbelt", ("count", before), ("name", name), ("skill", skill))
+            : Lang.F("queue.done_unequip_toolbelt_one", "done: took {item} out of the {skill} toolbelt", ("item", one), ("skill", skill)));
     }
 
     // ---------------------------------------------------------------- "run from here" (0.13.0, by madmousepad)
@@ -2868,9 +2971,9 @@ public static partial class Queue
             return true;
         }
         s_laneRan.Clear();
-        foreach (Step s in Steps.Where(s => s.Ran)) s_laneRan.Add(LaneOf(s));
+        foreach (Step s in Steps.Where(Worked)) s_laneRan.Add(LaneOf(s));
         s_ranThisRound = Steps.Any(s => s.Ran);
-        s_workedThisRound = s_ranThisRound;
+        s_workedThisRound = Steps.Any(Worked);
         s_emptyVisited.Clear();   // the player chose where the queue goes on: a fresh start for queues going round
         SetIndex();
         Note = Lang.F("queue.went_from_step", "Went on from step {number}: {name}.", ("number", index + 1), ("name", ShownName(target.Name)));
