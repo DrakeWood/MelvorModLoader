@@ -347,9 +347,6 @@ public static class Planner
                 foreach (ActiveFishingRecipe recipe in c.Locations.Values.SelectMany(l => l.Recipes))
                 {
                     var products = recipe.Recipe.RandomProducts.Items.ToList();
-                    // A priority fish (chosen on the spot's page) is what the spot catches: the others are not counted.
-                    if (recipe.PriorityProduct is { } priority && products.Any(x => x.Item == priority))
-                        products = products.Where(x => x.Item == priority).ToList();
                     double weights = products.Sum(p => (double)p.Weight);
                     if (weights <= 0) continue;
                     (double min, double max) = recipe.Stats.Interval.Value;
@@ -360,10 +357,15 @@ public static class Planner
                     double fishChance = Math.Clamp(recipe.Stats.FishChance.Value, 0, 1), reroll = 0;
                     try { reroll = Math.Clamp(recipe.Stats.JunkRerollChance.Total.Value, 0, 1); } catch (Exception) { }
                     double fishes = fishChance + (1 - fishChance) * reroll;
+                    // Priority fish (the game's own tooltip): one catch attempt for it; if it is not caught, at once a standard
+                    // attempt (no new wait). So the priority fish comes up with a + (1 - a) * a, the others (1 - a) of their usual share.
+                    double a = recipe.PriorityProduct is { } priority && products.FirstOrDefault(x => x.Item == priority) is { } pf ? fishes * pf.Weight / weights : 0;
                     foreach (FishingProduct p in products)
                     {
+                        double share = fishes * p.Weight / weights;
+                        if (a > 0) share = p.Item == recipe.PriorityProduct ? a + (1 - a) * a : (1 - a) * share;
                         Maker fish = New(recipe.Recipe.Id, recipe.Recipe.DisplayName.Text, p.Item,
-                            fishes * p.Weight / weights * (p.MinQuantity + p.MaxQuantity) / 2.0,
+                            share * (p.MinQuantity + p.MaxQuantity) / 2.0,
                             (min + max) / 2000.0, certain: false, main: p.Weight >= top);
                         fish.Xp = fishXp;
                         list.Add(fish);
