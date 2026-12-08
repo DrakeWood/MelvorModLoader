@@ -86,6 +86,8 @@ public sealed partial class QueueWindow
     PickList<string> _orTask => _ors[0].Task;
     /// <summary>The skill and target the task lists were last made for: a new one picks its own first task.</summary>
     string _tasksFor = "";
+    /// <summary>The mastery task a "run a saved queue" step being edited runs until (a plan's batches): kept as its goal.</summary>
+    string _callTask = "";
     /// <summary>The window was opened again: the progress next to each task is made again (once).</summary>
     bool _tasksStale = true;
     /// <summary>One line in the goal row for the steps that are not actions (equip a loadout, go to a saved queue).</summary>
@@ -121,9 +123,9 @@ public sealed partial class QueueWindow
     readonly OptionButton _lanePick = new() { Visible = false }, _planLanePick = new() { Visible = false };
     readonly Button _laneButton = new() { Visible = false, CustomMinimumSize = new Vector2(120, 0) };
     readonly CheckBox _planSell = new() { Text = Lang.T("window.then_sell_them", "then sell them") };
-    /// <summary>"Make" counted in times the recipe is done (0.22.0): doubles come on top instead of ending the step early.</summary>
+    /// <summary>"Make" counted in times the recipe is done (0.24.0): doubles come on top instead of ending the step early.</summary>
     readonly CheckBox _planTimes = new() { Text = Lang.T("window.plan.times", "doubles don't count") };
-    /// <summary>"Materials follow what is missing" (0.22.0): the material steps work their number out again when their turn comes.</summary>
+    /// <summary>"Materials follow what is missing" (0.24.0): the material steps work their number out again when their turn comes.</summary>
     readonly CheckBox _planFollow = new() { Text = Lang.T("window.plan.follow", "recheck materials when each step starts"), ButtonPressed = true };
     /// <summary>The planner: every material from nothing (the bank not counted), for a queue that starts over.</summary>
     readonly CheckBox _planAll = new() { Text = Lang.T("window.every_material", "full round of materials (for loops)") };
@@ -142,7 +144,7 @@ public sealed partial class QueueWindow
     // Editing a step in place: the form shows the step, and its button saves it back where it was.
     Button _addButton = null!;
     readonly Button _cancelEdit = new() { Text = Lang.T("window.cancel", "Cancel"), Visible = false };
-    /// <summary>Editing a plan step that follows what is missing (0.22.0): ticked it keeps doing so, unticked its number stays as set.</summary>
+    /// <summary>Editing a plan step that follows what is missing (0.24.0): ticked it keeps doing so, unticked its number stays as set.</summary>
     readonly CheckBox _editFollow = new() { Text = Lang.T("window.plan.follow_edit", "recheck when it starts"), Visible = false };
     Step? _editing;
 
@@ -179,29 +181,29 @@ public sealed partial class QueueWindow
     readonly VBoxContainer _stepForm = new(), _planForm = new() { Visible = false };
     readonly OptionButton _planKind = new() { CustomMinimumSize = new Vector2(132, 0) };
     readonly SpinBox _planAmount = new() { MinValue = 1, MaxValue = 100_000_000, Step = 1, Value = 100, CustomMinimumSize = new Vector2(120, 0), SelectAllOnFocus = true };
-    /// <summary>"Skill level" (0.22.0): the level to make the item until; shown in place of the amount.</summary>
+    /// <summary>"Skill level" (0.24.0): the level to make the item until; shown in place of the amount.</summary>
     readonly SpinBox _planLevel = new() { MinValue = 2, MaxValue = Queue.MaxStopLevel, Step = 1, Value = 99, CustomMinimumSize = new Vector2(90, 0), SelectAllOnFocus = true, Visible = false };
     readonly Label _planOf = Style.Label(Lang.T("window.plan.of", "of"), Style.Muted);
-    /// <summary>"in batches of N" (0.22.0): the plan is added as one batch kept as a saved queue, run again until done.</summary>
-    /// <summary>"Add as" (0.22.0): the plan's steps in the queue; a saved queue run once by one step (a top-up); or batches.</summary>
+    /// <summary>"in batches of N" (0.24.0): the plan is added as one batch kept as a saved queue, run again until done.</summary>
+    /// <summary>"Add as" (0.24.0): the plan's steps in the queue; a saved queue run once by one step (a top-up); or batches.</summary>
     readonly OptionButton _planAddAs = new();
     readonly SpinBox _planBatchSize = new() { MinValue = 1, MaxValue = 1_000_000, Step = 1, Value = 50, CustomMinimumSize = new Vector2(90, 0), SelectAllOnFocus = true };
     bool PlanBatches => _planAddAs.Selected == 2;
     bool PlanAsQueue => _planAddAs.Selected == 1;
     readonly PickList<Item> _planPick = new(Lang.T("window.choose_item_plan", "Choose an item to plan"), s_theme);
-    /// <summary>"Make with" (0.22.0): the best way, or the animal, recipe or chest the player picks for the item itself.</summary>
+    /// <summary>"Make with" (0.24.0): the best way, or the animal, recipe or chest the player picks for the item itself.</summary>
     readonly OptionButton _planVia = new() { CustomMinimumSize = new Vector2(260, 0), FitToLongestItem = false, ClipText = true };
     readonly List<string> _planViaKeys = new();
     Label _planViaLabel = null!;
     string _planViaFor = "";
-    /// <summary>The item list holds only items with an unfinished mastery task ("Mastery task", 0.22.0).</summary>
+    /// <summary>The item list holds only items with an unfinished mastery task ("Mastery task", 0.24.0).</summary>
     bool _planPickTasks;
-    /// <summary>The ways picked for materials by a click on a plan's step (0.22.0): item id to a maker's key.</summary>
+    /// <summary>The ways picked for materials by a click on a plan's step (0.24.0): item id to a maker's key.</summary>
     readonly Dictionary<string, string> _planWays = new();
     PopupMenu _planWayMenu = null!;
     string _planWayItem = "";
     readonly List<string> _planWayKeys = new();
-    /// <summary>The planner's third kind (0.22.0): until a mastery task of the item's recipe is complete.</summary>
+    /// <summary>The planner's third kind (0.24.0): until a mastery task of the item's recipe is complete.</summary>
     readonly PickList<string> _planTask = new(Lang.T("window.choose_mastery_task", "Choose a mastery task"), s_theme);
     string _planTasksFor = "";
     /// <summary>The plan's item list is to be made again (another kind was picked).</summary>
@@ -534,6 +536,7 @@ public sealed partial class QueueWindow
         _ifRow.AddChild(_ifNow);
         _stepForm.AddChild(_ifRow);
         IfShown();
+        BuildGearRows();   // (0.23.0: "switch loadout for each monster", under "only if")
         var nowRow = new HBoxContainer();
         nowRow.AddThemeConstantOverride("separation", 10);
         _now.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -571,10 +574,9 @@ public sealed partial class QueueWindow
         _stepMenu = new PopupMenu { Theme = s_theme };
         BuildStepMenu();
         _table.AddChild(_stepMenu);
-        // (0.22.0) while a called queue runs: which queue it runs for, and where that one goes on afterwards
+        // (0.24.0) while a called queue runs: which queue it runs for, and where that one goes on afterwards
         _callBanner.Visible = false;
         body.AddChild(_callBanner);
-        body.MoveChild(_callBanner, _table.GetIndex());
         body.AddChild(_table);
 
         // -- the idle action
@@ -816,7 +818,7 @@ public sealed partial class QueueWindow
             _planTable.SetColumnTitleAlignment(c, HorizontalAlignment.Left);
             _planTable.SetColumnExpand(c, c is 0 or 1);
         }
-        // A click on a step (or a line to bring yourself): the other ways to get that item (0.22.0).
+        // A click on a step (or a line to bring yourself): the other ways to get that item (0.24.0).
         _planWayMenu = new PopupMenu { Theme = s_theme };
         _planWayMenu.IdPressed += id => PickPlanWay((int)id);
         _planTable.AddChild(_planWayMenu);
@@ -1358,7 +1360,7 @@ public sealed partial class QueueWindow
             _usedUp = Queue.UsedUpToolbeltItems(game);
             _skills = Targets.Skills(game);
             FillLevelChoices(game);
-            Fill(_skillPick, _skills.Select(s => s.Entity.DisplayName.Text).Append(SellChoice).Append(EquipChoice).Append(SwitchChoice).Append(OpenChoice).Append(CallChoice));
+            Fill(_skillPick, _skills.Select(s => s.Entity.DisplayName.Text).Append(SellChoice).Append(EquipChoice).Append(UnequipChoice).Append(SwitchChoice).Append(OpenChoice).Append(CallChoice));
             Fill(_idleSkill, _skills.Select(s => s.Entity.DisplayName.Text).Prepend(Lang.T("window.nothing", "Nothing")));
             // the skills that eat food: the fight first, as the game's own bank lists them
             _foodSkill.Clear();
@@ -1917,7 +1919,7 @@ public sealed partial class QueueWindow
             _quickNames.Add(name);
         }
         int at = Queue.Name == "" ? 0 : _quickNames.IndexOf(Queue.Name);
-        // A queue run by another one (0.22.0): where it goes back to when it ends.
+        // A queue run by another one (0.24.0): where it goes back to when it ends.
         if (at >= 0 && Queue.CalledBy != "") _quick.SetItemText(at, Lang.F("window.queue_called", "{queue}  (then back to '{parent}')", ("queue", _quick.GetItemText(at)), ("parent", Queue.CalledBy)));
         if (at >= 0) _quick.Select(at);
         _syncing = false;
@@ -1943,7 +1945,7 @@ public sealed partial class QueueWindow
     void Replan()
     {
         if (_game == null || !_planForm.Visible) return;
-        // "Mastery task" lists only the items that have an unfinished task to work to (0.22.0); the other kinds every item.
+        // "Mastery task" lists only the items that have an unfinished task to work to (0.24.0); the other kinds every item.
         if ((_planKind.Selected == 2) != _planPickTasks || _planListStale)
         {
             _planListStale = false;
@@ -1998,7 +2000,7 @@ public sealed partial class QueueWindow
         {
             FillPlanTasks(item);
             string? taskKey = _planTask.SelectedKey;
-            // (an unlock checkpoint of a locked recipe sits in the same list, 0.22.0)
+            // (an unlock checkpoint of a locked recipe sits in the same list, 0.24.0)
             if (taskKey is { Length: > 0 } && taskKey.StartsWith("unlock|", StringComparison.Ordinal))
                 unlock = Planner.Checkpoints(_game).FirstOrDefault(c => c.Key == taskKey);
             else task = taskKey is { Length: > 0 } taskId ? Mastery.Find(taskId) : null;
@@ -2024,7 +2026,7 @@ public sealed partial class QueueWindow
             foreach (PlanLine line in plan.Steps)
             {
                 TreeItem row = _planTable.CreateItem(root);
-                // (0.22.0) a material with more than one way to get it says so on the row, not only in its tooltip
+                // (0.24.0) a material with more than one way to get it says so on the row, not only in its tooltip
                 bool canPick = !line.Bonus && !line.Consumes && (line.Item != plan.Item || plan.UseUp);
                 int ways = canPick && _game != null ? Planner.WaysTo(_game, line.Item, material: true).Count : 0;
                 row.SetText(0, $"{++number}.  {Queue.ShownName(line.Maker!.Name)}" + (_planWays.ContainsKey(line.Item.Id) ? "  *" : "")
@@ -2096,13 +2098,13 @@ public sealed partial class QueueWindow
                 row.SetSelectable(0, false); row.SetSelectable(1, false); row.SetSelectable(2, false); row.SetSelectable(3, false);
             }
             _planNote.Text = _planNote.TooltipText = PlanSummary(plan, PlanSkips)
-                + (PlanBatches && plan.Problem == "" ? Lang.F("window.plan.batches_note", "  Added in batches of {batch:N0}, run again until done.", ("batch", (long)_planBatchSize.Value)) : "")
+                + (PlanBatches && !(plan.UseUp && plan.Task == null && plan.Level == 0) && plan.Problem == "" ? Lang.F("window.plan.batches_note", "  Added in batches of {batch:N0}, run again until done.", ("batch", (long)_planBatchSize.Value)) : "")
                 + (PlanAsQueue && plan.Problem == "" ? Lang.T("window.plan.queue_note", "  Added as a saved queue, run by one step.") : "");   // (the line is clipped when long: all of it in the tooltip)
         });
         _planAdd.Disabled = plan.Steps.Count == 0;
     }
 
-    /// <summary>The mastery tasks the item's recipe counts for (0.22.0), filled again when the item changes; the first unfinished one is picked.</summary>
+    /// <summary>The mastery tasks the item's recipe counts for (0.24.0), filled again when the item changes; the first unfinished one is picked.</summary>
     void FillPlanTasks(Item item)
     {
         if (_game == null || _planTasksFor == item.Id) return;
@@ -2116,7 +2118,7 @@ public sealed partial class QueueWindow
             entries.Add(new PickEntry<string>(t.Id, t.Text, t.Id, Group: t.Skill, Subgroup: "", Hint: $"{t.Tier}: {progress}",
                 Tooltip: $"{t.Skill}, {t.Tier}: {t.Text}  ({progress})", Muted: t.Done, Keywords: $"{t.Skill} {t.Tier}"));
         }
-        // Unlock checkpoints (0.22.0): a locked recipe that needs so many of this item gained first.
+        // Unlock checkpoints (0.24.0): a locked recipe that needs so many of this item gained first.
         foreach (Planner.Checkpoint c in Planner.Checkpoints(_game).Where(c => c.Item == item))
         {
             if (first == "") first = c.Key;
@@ -2141,7 +2143,7 @@ public sealed partial class QueueWindow
         return _plan;
     }
 
-    /// <summary>A click on a plan's line (0.22.0): its item's other ways, the one in use ticked; none when there is no choice.</summary>
+    /// <summary>A click on a plan's line (0.24.0): its item's other ways, the one in use ticked; none when there is no choice.</summary>
     void ShowPlanWays(Vector2 position)
     {
         if (_game == null || _planTable.GetSelected()?.GetMetadata(0).AsString() is not { Length: > 0 } id) return;
@@ -2182,7 +2184,7 @@ public sealed partial class QueueWindow
     }
 
     /// <summary>"Make with": the ways to get the item, filled again only when the item changes (a pick is kept meanwhile).</summary>
-    /// <param name="useUp">"Use up" (0.22.0): the list is what uses the item ("used by"), not what makes it.</param>
+    /// <param name="useUp">"Use up" (0.24.0): the list is what uses the item ("used by"), not what makes it.</param>
     void FillPlanVia(Item item, bool useUp = false, bool byLevel = false)
     {
         string forNow = item.Id + (useUp ? "|use" : "") + (byLevel ? "|level" : "");
@@ -2196,7 +2198,7 @@ public sealed partial class QueueWindow
         List<Maker> ways = useUp ? Planner.UsersOf(_game, item) : Planner.WaysTo(_game, item);
         if (byLevel)
         {
-            // "Skill level" (0.22.0): burning the item is a way to the level too (Teak Logs to Firemaking 45); first
+            // "Skill level" (0.24.0): burning the item is a way to the level too (Teak Logs to Firemaking 45); first
             // when the way it is made gives no XP the plan can tell, as the plan then takes the fire by itself.
             var fires = Planner.UsersOf(_game, item).Where(m => m.Action is GamesByMalcs.Melvor2.Entities.Firemaking.FiremakingActionComponent).ToList();
             ways = ways.Count > 0 && ways[0].Xp > 0 ? ways.Concat(fires).ToList() : fires.Concat(ways).ToList();
@@ -2334,7 +2336,14 @@ public sealed partial class QueueWindow
     void FillTargets(string? select, bool suggest = true)
     {
         // the Equip list's notes are longer ("in use, 1,113 in bank", "In the toolbelt now") than a level or a count
-        _target.HintWidth = Equipping ? 150 : 96;
+        _target.HintWidth = Equipping || Unequipping ? 150 : 96;
+        if (_game != null && Unequipping)
+        {
+            List<PickEntry<Target>> off = UnequipEntries(_game);
+            _target.SetEntries(off, KeyIn(off, select) ?? off.FirstOrDefault(e => !e.Muted && e.Enabled)?.Key ?? off.FirstOrDefault()?.Key);
+            Rares.Paint(_target, _game, off);
+            return;
+        }
         if (_game != null && Equipping)
         {
             List<PickEntry<Target>> gear = EquipEntries(_game);
@@ -2394,6 +2403,7 @@ public sealed partial class QueueWindow
     /// </summary>
     void ShowMode()
     {
+        GearShown();   // (0.23.0: the loadout row goes with the fight chosen)
         List<(string Id, string Name)> modes = Pseudo || _skillPick.Selected < 0 || _skillPick.Selected >= _skills.Count || _target.Selected is not { } chosen
             ? new() : Targets.Modes(_skills[_skillPick.Selected].Action, chosen.Value.Id);
         _mode.Visible = modes.Count > 0;
@@ -2584,7 +2594,7 @@ public sealed partial class QueueWindow
     /// <summary>For tests: the sell face of the form (item, how many to keep), the lane for new steps, "then sell them".</summary>
     public bool ChooseSell(string itemId, double keep)
     {
-        _skillPick.Select(_skills.Count);
+        _skillPick.Select(SellAt);
         UntilChanged();
         _amount.Value = keep;
         return _item.Select(itemId);
@@ -2593,22 +2603,31 @@ public sealed partial class QueueWindow
     /// <summary>For tests: the Equip and "go to a saved queue" faces, the "or until" row and the astrology goals, as clicks do them.</summary>
     public bool ChooseEquip(string targetId, double keep)
     {
-        _skillPick.Select(_skills.Count + 1);
-        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, _skills.Count + 1);
+        _skillPick.Select(EquipAt);
+        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, EquipAt);
         bool picked = _target.Pick(targetId);
         _amount.Value = keep;
         return picked && _target.SelectedKey == targetId;
     }
+    /// <summary>For tests: the Unequip face (0.22.0) and its list's key for an item (a toolbelt item's key has its prefix).</summary>
+    public bool ChooseUnequip(string key)
+    {
+        _skillPick.Select(UnequipAt);
+        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, UnequipAt);
+        return _target.Pick(key) && _target.SelectedKey == key;
+    }
+    public static string UnequipToolKey(string itemId) => ToolKeyPrefix + itemId;
+    public string SkillChoiceText(int fromEnd) => _skillPick.GetItemText(_skillPick.ItemCount - 1 - fromEnd);
     public bool ChooseCall(string name)
     {
-        _skillPick.Select(_skills.Count + 4);
-        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, _skills.Count + 4);
+        _skillPick.Select(CallAt);
+        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, CallAt);
         return name == "" || _target.Pick(name);
     }
     public bool ChooseSwitch(string name)
     {
-        _skillPick.Select(_skills.Count + 2);
-        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, _skills.Count + 2);
+        _skillPick.Select(SwitchAt);
+        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, SwitchAt);
         return name == "" || _target.Pick(name);
     }
     public List<string> TargetKeys => _target.VisibleKeys;
@@ -2683,20 +2702,30 @@ public sealed partial class QueueWindow
     static string SellChoice => Lang.T("window.choice.sell", "Sell from the bank");
     static string EquipChoice => Lang.T("window.choice.equip", "Equip");
     static string SwitchChoice => Lang.T("window.choice.go_to", "Go to a saved queue");
+    static string UnequipChoice => Lang.T("window.choice.unequip", "Unequip");
     static string OpenChoice => Lang.T("window.choice.open", "Open from the bank");
     static string CallChoice => Lang.T("window.choice.call", "Run a saved queue, then come back");
-    bool Selling => _skillPick.Selected >= 0 && _skillPick.Selected == _skills.Count;
-    bool Equipping => _skillPick.Selected >= 0 && _skillPick.Selected == _skills.Count + 1;
-    bool Switching => _skillPick.Selected >= 0 && _skillPick.Selected == _skills.Count + 2;
-    /// <summary>Open from the bank (0.22.0): the same face as Sell (which item, how many to keep).</summary>
-    bool Opening => _skillPick.Selected >= 0 && _skillPick.Selected == _skills.Count + 3;
+    // (the choices after the skills, in the list's order: sell, equip, unequip (0.22.0), go to a saved queue, open from the
+    // bank and run a saved queue (0.24.0))
+    int SellAt => _skills.Count;
+    int EquipAt => _skills.Count + 1;
+    int UnequipAt => _skills.Count + 2;
+    int SwitchAt => _skills.Count + 3;
+    int OpenAt => _skills.Count + 4;
+    int CallAt => _skills.Count + 5;
+    bool Selling => _skillPick.Selected >= 0 && _skillPick.Selected == SellAt;
+    bool Equipping => _skillPick.Selected >= 0 && _skillPick.Selected == EquipAt;
+    bool Unequipping => _skillPick.Selected >= 0 && _skillPick.Selected == UnequipAt;
+    bool Switching => _skillPick.Selected >= 0 && _skillPick.Selected == SwitchAt;
+    /// <summary>Open from the bank (0.24.0): the same face as Sell (which item, how many to keep).</summary>
+    bool Opening => _skillPick.Selected >= 0 && _skillPick.Selected == OpenAt;
     /// <summary>
-    /// Run a saved queue, then come back (0.22.0): a saved queue as the target, and goals as for an action (how often it
+    /// Run a saved queue, then come back (0.24.0): a saved queue as the target, and goals as for an action (how often it
     /// runs), so it is not one of the <see cref="Pseudo"/> steps.
     /// </summary>
-    bool Calling => _skillPick.Selected >= 0 && _skillPick.Selected == _skills.Count + 4;
-    /// <summary>A step that is not an action: sell, open, equip, go to a saved queue.</summary>
-    bool Pseudo => Selling || Opening || Equipping || Switching;
+    bool Calling => _skillPick.Selected >= 0 && _skillPick.Selected == CallAt;
+    /// <summary>A step that is not an action: sell, open, equip, unequip, go to a saved queue.</summary>
+    bool Pseudo => Selling || Opening || Equipping || Unequipping || Switching;
     bool Astrology => !Pseudo && _skillPick.Selected >= 0 && _skillPick.Selected < _skills.Count
         && _skills[_skillPick.Selected].Action is GamesByMalcs.Melvor2.Entities.Astrology.AstrologyActionComponent;
     bool EquipIsLoadout => _target.Selected?.Value.Id.StartsWith(Step.LoadoutPrefix, StringComparison.Ordinal) == true;
@@ -2736,8 +2765,9 @@ public sealed partial class QueueWindow
             if (kind is Until.Nodes or Until.Event && !astrology) continue;
             if (kind == Until.FoodRunsOut && !food) continue;
             if (kind == Until.ToolRunsOut && !tool) continue;
-            // A called queue (0.22.0) runs again until the bank, a level, a count of runs or the time says so.
-            if (Calling && kind is not (Until.Stops or Until.Item or Until.ItemLeft or Until.Level or Until.Minutes or Until.Times)) continue;
+            // A called queue (0.24.0) runs again until the bank, a level, a count of runs or the time says so.
+            if (Calling && kind is not (Until.Stops or Until.Item or Until.ItemLeft or Until.Level or Until.Minutes or Until.Times)
+                && !(kind == Until.Mastery && _callTask != "")) continue;   // (a task only for the plan's batch step that has one)
             pick.AddItem(UntilNames[i], i);
         }
         int index = keep >= 0 ? pick.GetItemIndex(keep) : -1;
@@ -2750,7 +2780,7 @@ public sealed partial class QueueWindow
     void UntilChanged()
     {
         PaintThenEquip();
-        bool opening = Opening, selling = Selling || opening, equipping = Equipping, switching = Switching, pseudo = selling || equipping || switching;
+        bool opening = Opening, selling = Selling || opening, equipping = Equipping, unequipping = Unequipping, switching = Switching, pseudo = selling || equipping || unequipping || switching;
         _target.Control.Visible = !selling;
         _useNow.Visible = _untilPick.Visible = !pseudo;
         if (Calling) _useNow.Visible = false;
@@ -2758,6 +2788,8 @@ public sealed partial class QueueWindow
         _nodePick.Visible = _eventPick.Visible = false;
         _taskPick.Control.Visible = false;
         _toolPick.Control.Visible = false;
+        // (the item list holds only what opens for an Open step; any other choice gets every item back)
+        if (opening != _itemOpenOnly) { _itemOpenOnly = opening; _item.SetEntries(OpenOnly(_itemEntries, opening)); }
         if (pseudo)
         {
             // Sell: which item, and how many to keep in the bank. Equip: what to put on (and for a stack, how many to
@@ -2771,7 +2803,6 @@ public sealed partial class QueueWindow
             _foodSkill.Visible = food;
             _item.Control.Visible = selling;
             // An Open step lists only what can be opened (chests, bags, survey finds), also those not in the bank yet.
-            if (opening != _itemOpenOnly) { _itemOpenOnly = opening; _item.SetEntries(OpenOnly(_itemEntries, opening)); }
             _amount.Visible = keep;
             _levelPick.Visible = _orBox.Visible = false;
             foreach (GoalRow r in _ors) r.Row.Visible = false;
@@ -2789,6 +2820,9 @@ public sealed partial class QueueWindow
                 : Lang.T("window.arrows_bolts_javelins_other_stacks", "For arrows, bolts, javelins and other stacks: how many to keep in the bank (0 puts all of them on).\nOther gear is simply put on.");
             _pseudoNote.Text = opening ? Lang.T("window.opens_chests_note", "opens a chest, bag or other openable item from the bank, once every step before it is over")
                 : switching ? Lang.T("window.queue_goes_with_saved_queue", "the queue goes on with this saved queue once every step before it is over (in every lane)")
+                : unequipping ? (_target.Selected?.Key.StartsWith(ToolKeyPrefix, StringComparison.Ordinal) == true
+                    ? Lang.T("window.unequip_toolbelt_note", "takes all of it out of the toolbelt and back to the bank, also while the game is closed")
+                    : Lang.T("window.unequip_gear_note", "takes it off and puts it back in the bank while the game is open"))
                 : equipping && EquipIsLoadout ? Lang.T("window.switches_loadout_gear_food_prayers", "switches to this loadout (gear, food, prayers and spells) while the game is open")
                 : tool ? Lang.T("window.toolbelt_puts_from_bank", "puts it from the bank into its toolbelt slot, also while the game is closed")
                 : bait ? Lang.F("window.makes_bait_skill_uses", "makes it the bait {skill} uses, as its own bait box does, also while the game is closed", ("skill", BaitSkillName(_target.Selected?.Value.Extra ?? "")))
@@ -2878,7 +2912,7 @@ public sealed partial class QueueWindow
 
     /// <summary>
     /// A skill that eats (Combat, Thieving, Agility) gets "or until the food runs out" by itself when it is picked for a new step
-    /// (0.22.0, asked by Drakorex on Discord): a fight or a pickpocket with no food left only loses hitpoints. Take the
+    /// (0.24.0, asked by Drakorex on Discord): a fight or a pickpocket with no food left only loses hitpoints. Take the
     /// row away (or untick "or") to leave it out. Picking a skill that does not eat takes the row away again.
     /// </summary>
     void FoodStopByDefault()
@@ -2960,7 +2994,13 @@ public sealed partial class QueueWindow
         if (Pseudo || !(Kind == Until.Mastery || OrRows.Any(r => r.Kind == Until.Mastery))) return;
         var entries = new List<PickEntry<string>>();
         string entity = "", targetId = "", targetName = "", first = "";
-        if (_game != null && _skillPick.Selected >= 0 && _skillPick.Selected < _skills.Count)
+        if (Calling && _callTask != "" && Mastery.Find(_callTask) is { } called)
+        {
+            entity = "call";
+            targetId = first = called.Id;
+            entries.Add(new PickEntry<string>(called.Id, called.Text, called.Id, Hint: Mastery.ProgressText(called), Muted: called.Done));
+        }
+        else if (_game != null && _skillPick.Selected >= 0 && _skillPick.Selected < _skills.Count)
         {
             var (skill, action) = _skills[_skillPick.Selected];
             entity = skill.Id;
@@ -3146,6 +3186,54 @@ public sealed partial class QueueWindow
         return entries;
     }
 
+    /// <summary>
+    /// For the Unequip step (0.22.0): what is worn and what sits in a toolbelt now first, then every other piece of gear
+    /// and toolbelt item by kind, dimmed but still to be picked (a step before it may put it on). One Style's rare items
+    /// only while the character has them, as in the Equip list.
+    /// </summary>
+    static List<PickEntry<Target>> UnequipEntries(Game game)
+    {
+        var worn = new List<PickEntry<Target>>();
+        var gear = new List<PickEntry<Target>>();
+        var inBelt = new List<PickEntry<Target>>();
+        var tools = new List<PickEntry<Target>>();
+        GamesByMalcs.Melvor2.Entities.Combat.CombatEntity? combat = game.Entities.TryGetObjectById("MelvorBase:Combat", out GameEntity? e) ? e as GamesByMalcs.Melvor2.Entities.Combat.CombatEntity : null;
+        GamesByMalcs.Melvor2.Entities.Bank.BankEntity? bank = game.Entities.TryGetObjectById("MelvorBase:Bank", out GameEntity? b) ? b as GamesByMalcs.Melvor2.Entities.Bank.BankEntity : null;
+        string wornGroup = Lang.T("window.unequip.worn_now", "Worn now"), beltGroup = Lang.T("window.toolbelt_in_it_now", "In the toolbelt now");
+        var bySlot = Queue.ToolbeltsBySlot(game);
+        var belts = Queue.AllToolbelts(game);
+        foreach (Item item in game.Data.GetDataRegistryOutput<Item>().GetAllObjects())
+        {
+            if (item.Capabilities.TryGet<ToolbeltCapability>(out var tool) && bySlot.TryGetValue(tool.FitsInSlot, out var first))
+            {
+                // (the toolbelt that holds it now, when one does: the step takes it out of that one)
+                var belt = belts.FirstOrDefault(t => t.Toolbelt.IsItemEquipped(item)) ?? first;
+                string toolName = item.DisplayName.GetPluralText(1), skill = belt.Entity.DisplayName.Text, slot = tool.FitsInSlot.DisplayName.Text;
+                int on = Math.Max(0, belt.Toolbelt.GetEquippedQuantity(item));
+                string tip = Lang.F("window.unequip_toolbelt_tip", "Comes out of the {slot} slot of the {skill} toolbelt, back to the bank.", ("slot", slot), ("skill", skill));
+                var entry = new PickEntry<Target>(ToolKeyPrefix + item.Id, toolName, new Target(item.Id, toolName, belt.Entity.Id),
+                    on > 0 ? beltGroup : Lang.F("window.toolbelt_group", "{skill} toolbelt", ("skill", skill)), on > 0 ? skill : slot, item.Icon, tool.FitsInSlot.Icon,
+                    on > 0 ? Lang.F("window.toolbelt_on", "{on:N0} in the toolbelt", ("on", on)) : "", tip, Muted: on <= 0, Keywords: "toolbelt " + skill + " " + slot);
+                (on > 0 ? inBelt : tools).Add(entry);
+            }
+            if (!item.Capabilities.TryGet<GamesByMalcs.Melvor2.Components.Equipment.EquipmentCapability>(out var equip)) continue;
+            string name = item.DisplayName.GetPluralText(1);
+            int wornCount = combat?.Equipment.IsItemEquipped(item) == true ? Math.Max(1, combat.Equipment.GetEquippedQuantity(item)) : 0;
+            if (Rares.Is(item) && wornCount <= 0 && (bank?.Inventory.GetQuantity(item) ?? 0) <= 0) continue;   // (sold: One Style keeps it until a restart)
+            string type = equip.Type.DisplayName.Text;
+            string hint = wornCount <= 0 ? "" : equip.CanEquipQuantity ? Lang.F("window.unequip.worn_count", "{count:N0} worn", ("count", wornCount)) : Lang.T("window.gear.worn", "worn");
+            var gearEntry = new PickEntry<Target>(item.Id, name, new Target(item.Id, name, ""), wornCount > 0 ? wornGroup : type, wornCount > 0 ? type : "", item.Icon, equip.Type.Icon,
+                hint, Rares.Is(item) ? Rares.Tooltip(item) : "", Muted: wornCount <= 0, Keywords: type);
+            (wornCount > 0 ? worn : gear).Add(gearEntry);
+        }
+        var entries = new List<PickEntry<Target>>();
+        entries.AddRange(worn.OrderBy(g => g.Subgroup, StringComparer.OrdinalIgnoreCase).ThenBy(g => g.Text, StringComparer.OrdinalIgnoreCase));
+        entries.AddRange(inBelt.OrderBy(t => t.Subgroup, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Text, StringComparer.OrdinalIgnoreCase));
+        entries.AddRange(gear.OrderBy(g => g.Group, StringComparer.OrdinalIgnoreCase).ThenBy(g => g.Text, StringComparer.OrdinalIgnoreCase));
+        entries.AddRange(tools.OrderBy(t => t.Group, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Subgroup, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Text, StringComparer.OrdinalIgnoreCase));
+        return entries;
+    }
+
     /// <summary>For the "go to a saved queue" step: the saved queues (not the automatic copy of unsaved steps).</summary>
     static List<PickEntry<Target>> SavedQueueEntries()
     {
@@ -3212,6 +3300,12 @@ public sealed partial class QueueWindow
                 : Lang.T("window.if.pick_first", "Pick the skill or item for \"only if\" first, or untick it."));
             return;
         }
+        _gearForAdd = GearPicked(out bool gearOk);
+        if (!gearOk)
+        {
+            Say(Lang.T("window.gear.pick_first", "Pick a loadout for a combat style or a monster, or untick \"switch loadout for each monster\"."));
+            return;
+        }
         if (Opening)
         {
             if (_item.Selected is not { } toOpen) { Say(Lang.T("window.pick_item_open_first", "Pick the item to open first.")); return; }
@@ -3269,6 +3363,18 @@ public sealed partial class QueueWindow
                 Amount = stack ? _amount.Value : 0, Subject = stack ? "stack" : "", Lane = NewLane,
             };
             Put(equip);
+            return;
+        }
+        if (Unequipping)
+        {
+            if (_target.Selected is not { Enabled: true } off || off.Key == "") { Say(Lang.T("window.choose_what_unequip_first", "Choose what to take off first.")); return; }
+            bool tool = off.Key.StartsWith(ToolKeyPrefix, StringComparison.Ordinal);
+            string owner = tool && _game != null && _game.Entities.TryGetObjectById(off.Value.Extra, out GameEntity? belt) && belt != null ? belt.DisplayName.Text : "";
+            Put(new Step
+            {
+                Entity = Step.UnequipEntity, TargetId = off.Value.Id, Subject = tool ? Step.ToolbeltStack : "", Lane = NewLane,
+                Extra = tool ? off.Value.Extra : "", SubjectName = owner, Name = $"Unequip: {off.Text}",
+            });
             return;
         }
         if (Switching)
@@ -3382,10 +3488,11 @@ public sealed partial class QueueWindow
     void Put(Step step)
     {
         step.If = _ifForAdd?.Copy();
+        step.Loadouts = step.Entity == "MelvorBase:Combat" ? Queue.CleanLoadouts(_gearForAdd) : null;
         int at = _editing == null ? -1 : Queue.Steps.IndexOf(_editing);
         if (at >= 0)
         {
-            // (0.22.0) a plan step keeps following what is missing while the box says so
+            // (0.24.0) a plan step keeps following what is missing while the box says so
             if (_editFollow.Visible && _editFollow.ButtonPressed && _editing!.Plan is { } plan && step.Until == Until.Item && step.Subject == _editing.Subject) step.Plan = plan.Copy();
             Queue.ReplaceAt(at, step);
             EndEdit();
@@ -3402,6 +3509,7 @@ public sealed partial class QueueWindow
     {
         bool wasEditing = _editing != null;
         _editing = null;
+        _callTask = "";
         _editFollow.Visible = false;
         // a food step edited for a skill this game does not have left the skill list empty: the next food gets the first skill
         if (_foodSkill.Selected < 0 && _foodSkill.ItemCount > 0) _foodSkill.Select(0);
@@ -3414,6 +3522,7 @@ public sealed partial class QueueWindow
         _ifKept = null;
         _ifBox.SetPressedNoSignal(false);
         IfShown();
+        ClearGear();
     }
 
     /// <summary>The list's Edit: the selected step in the form, ready to be changed and saved back in its place.</summary>
@@ -3424,23 +3533,26 @@ public sealed partial class QueueWindow
         Step s = Queue.Steps[index];
         int skill = s.Entity switch
         {
-            Step.SellEntity => _skills.Count,
-            Step.EquipEntity => _skills.Count + 1,
-            Step.SwitchEntity => _skills.Count + 2,
-            Step.OpenEntity => _skills.Count + 3,
-            Step.CallEntity => _skills.Count + 4,
+            Step.SellEntity => SellAt,
+            Step.EquipEntity => EquipAt,
+            Step.UnequipEntity => UnequipAt,
+            Step.SwitchEntity => SwitchAt,
+            Step.OpenEntity => OpenAt,
+            Step.CallEntity => CallAt,
             _ => _skills.FindIndex(x => x.Entity.Id == s.Entity),
         };
         if (skill < 0) { Say(Lang.T("window.step_skill_not_list_here", "This step's skill is not on the list here, so it cannot be edited (remove it and add it again).")); return; }
         ShowStepForm();
+        _callTask = !s.IsCall ? "" : s.Until == Until.Mastery ? s.Subject : s.Others.FirstOrDefault(g => g.Until == Until.Mastery)?.Subject ?? "";
         _skillPick.Select(skill);
         FillKinds(_untilPick, withStops: true);
         FillOrKinds();
-        string wantKey = s.IsFood ? FoodKeyPrefix + s.TargetId : s.IsBait ? BaitKeyPrefix + s.TargetId : s.IsToolbelt ? ToolKeyPrefix + s.TargetId : Catalog.Key(s.TargetId, s.Extra);
+        string wantKey = s.IsFood ? FoodKeyPrefix + s.TargetId : s.IsBait ? BaitKeyPrefix + s.TargetId : s.IsToolbelt || s.IsUnequipToolbelt ? ToolKeyPrefix + s.TargetId
+            : s.IsUnequip ? s.TargetId : Catalog.Key(s.TargetId, s.Extra);
         FillTargets(wantKey, suggest: false);
         // Equip for an item (or loadout) this game does not have: shown as missing, not swapped for the list's first entry
         // (saving then asks for a choice instead of quietly turning the step into another one).
-        if (Equipping && _target.SelectedKey != wantKey) _target.ShowMissing(wantKey, Lang.F("window.not_game", "{name} (not in this game)", ("name", s.Name)));
+        if ((Equipping || Unequipping) && _target.SelectedKey != wantKey) _target.ShowMissing(wantKey, Lang.F("window.not_game", "{name} (not in this game)", ("name", s.Name)));
         string foodNote = "";
         if (s.IsFood)
         {
@@ -3486,6 +3598,7 @@ public sealed partial class QueueWindow
         if (_lanePick.Visible) _lanePick.Select(Math.Clamp(s.Lane, 1, _lanePick.ItemCount) - 1);
         if (_mode.Visible) _mode.ButtonPressed = !string.IsNullOrEmpty(s.Mode);
         LoadIf(s);   // (0.19.0: for every kind of step, Sell, Equip and go-to too)
+        LoadGear(s);   // (0.23.0)
         _editing = s;
         _editFollow.Visible = s.Plan != null;
         _editFollow.ButtonPressed = true;
@@ -3595,8 +3708,8 @@ public sealed partial class QueueWindow
     /// <summary>For tests: the Equip face with a food and the skill that eats it, as the clicks do it; the skills offered.</summary>
     public bool ChooseFood(string itemId, string skillId)
     {
-        _skillPick.Select(_skills.Count + 1);
-        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, _skills.Count + 1);
+        _skillPick.Select(EquipAt);
+        _skillPick.EmitSignal(OptionButton.SignalName.ItemSelected, EquipAt);
         if (!_target.Pick(FoodKeyPrefix + itemId)) return false;
         for (int i = 0; i < _foodSkill.ItemCount; i++)
             if (_foodSkill.GetItemMetadata(i).AsString() == skillId) { _foodSkill.Select(i); return _foodSkill.Visible; }
@@ -3700,7 +3813,8 @@ public sealed partial class QueueWindow
             // (once it runs again, the tooltip still says how it ended the last time)
             row.SetTooltipText(3, stateTip);
             row.SetTooltipText(1, Queue.Shown(step));
-            row.SetTooltipText(2, step.Goal);
+            // (0.23.0) a step that switches loadouts: its rules, one per line
+            row.SetTooltipText(2, step.Loadouts is { Count: > 0 } ? step.Goal + "\n" + Queue.LoadoutsText(step.Loadouts) : step.Goal);
             // Time: what the step has run so far (waiting does not count), what it took, or in brackets what it took last time
             (string time, string timeTip) = TimeOf(step, (Queue.Running || Queue.Paused) && step.Run is RunState.Idle or RunState.Waiting);
             row.SetText(4, time);

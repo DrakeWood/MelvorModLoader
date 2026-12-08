@@ -49,8 +49,12 @@ public class OneStyleMod : IMod
         // A character is opened: the game adds its screen, then works out the time it was closed on its own thread.
         // Bind right here, so the class already counts for that time, and the rare items and extra rings are back
         // before the game saves for the first time.
+        // (0.6.1) the same handler notes the nodes the colour pass and the elite look work on as they enter the tree
+        // (bank cells, slots, item panels, the monster's picture and name), so neither has to search the screen
         ctx.Tree.NodeAdded += node =>
         {
+            RareItems.Entered(node);
+            Elites.Entered(node);
             if (node is not GamesByMalcs.Melvor2.GameMenus.GameView) return;
             try
             {

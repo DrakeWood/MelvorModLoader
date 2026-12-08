@@ -40,7 +40,7 @@ public sealed class Maker
     public List<(string Currency, long Quantity)> Money = new();
     /// <summary>Seconds one action takes at normal game speed; 0 when it cannot be told in advance.</summary>
     public double Seconds;
-    /// <summary>XP one try gives on average, with the character's current bonuses (0.22.0); 0 when not known (only
+    /// <summary>XP one try gives on average, with the character's current bonuses (0.24.0); 0 when not known (only
     /// crafting recipes know it: what gathering gives per tree or rock is not the same thing as one action here).</summary>
     public double Xp;
     /// <summary>False when the yield is a matter of chance (fishing, cooking that can fail...).</summary>
@@ -51,7 +51,7 @@ public sealed class Maker
     /// </summary>
     public double Chance = 1;
     /// <summary>
-    /// How many of the game's "times" one action is (0.22.0): a hunt's try counts only when it catches the animal, so
+    /// How many of the game's "times" one action is (0.24.0): a hunt's try counts only when it catches the animal, so
     /// its catch chance; 1 for everything else. "Done this many times" and a plan by times count in those.
     /// </summary>
     public double Counts = 1;
@@ -65,7 +65,7 @@ public sealed class Maker
     /// <summary>The chance that an action keeps its materials (0..1), with the character's current bonuses (0.21.0).</summary>
     public double Preservation;
     /// <summary>
-    /// True for a chest, bag or other item that is opened from the bank (0.22.0): <see cref="Target"/> is the chest,
+    /// True for a chest, bag or other item that is opened from the bank (0.24.0): <see cref="Target"/> is the chest,
     /// its one cost the chest itself, and <see cref="Action"/> is null (no skill does it; an Open step does).
     /// </summary>
     public bool Opens;
@@ -74,7 +74,7 @@ public sealed class Maker
 
     public string Name => Opens ? "Open: " + Target.Name : $"{Entity.DisplayName.Text}: {Target.Name}";
     /// <summary>
-    /// A chest or a fight (0.22.0): used for the plan's own item when picked under "made with", or when nothing else gets
+    /// A chest or a fight (0.24.0): used for the plan's own item when picked under "made with", or when nothing else gets
     /// it; never chosen by itself for a material (a fight is not started for some bones, nor a chest hunted for sticks).
     /// </summary>
     public bool OnlyAsked => Opens || Action is CombatActionComponent;
@@ -96,10 +96,10 @@ public sealed class PlanLine
     /// sticks for the snares). The bank has to hold it from the start.
     /// </summary>
     public bool Loop;
-    /// <summary>The last line of a "Use up" plan: the action that uses the item up (0.22.0).</summary>
+    /// <summary>The last line of a "Use up" plan: the action that uses the item up (0.24.0).</summary>
     public bool Consumes;
     /// <summary>
-    /// An Open step that is not needed by the numbers but helps (0.22.0): the hunt before it brings back survey finds
+    /// An Open step that is not needed by the numbers but helps (0.24.0): the hunt before it brings back survey finds
     /// that can hold what the plan needs (seeds), so opening them may save hunting. It plans nothing itself.
     /// </summary>
     public bool Bonus;
@@ -133,28 +133,28 @@ public sealed class PlanResult
     /// <summary>"Made with": the way the item itself is got (a <see cref="Maker.Key"/>), null for the best way.</summary>
     public string? Via;
     /// <summary>
-    /// "Use up" (0.22.0): the plan is to use up <see cref="Asked"/> of the item (burn 10,000 Oak Logs), by the action
+    /// "Use up" (0.24.0): the plan is to use up <see cref="Asked"/> of the item (burn 10,000 Oak Logs), by the action
     /// in its last line; the steps before it get the item (and the action's other materials).
     /// </summary>
     public bool UseUp;
-    /// <summary>Ways the player picked for materials (item id to a <see cref="Maker.Key"/>; 0.22.0), null for none.</summary>
+    /// <summary>Ways the player picked for materials (item id to a <see cref="Maker.Key"/>; 0.24.0), null for none.</summary>
     public IReadOnlyDictionary<string, string>? Ways;
     /// <summary>The way the item itself is got in this plan (a <see cref="Maker.Key"/>; null when nothing makes it).</summary>
     public string? Made;
     /// <summary>
-    /// A plan for a mastery task (0.22.0): the item is made until the task is complete, and <see cref="Times"/> is
+    /// A plan for a mastery task (0.24.0): the item is made until the task is complete, and <see cref="Times"/> is
     /// how many more times its recipe has to be done (what the task counts), whatever doubling adds.
     /// </summary>
     public Mastery.Task? Task;
     /// <summary>
-    /// "Make" counted in times the recipe is done (0.22.0, "doubles don't count"): the item's step runs that many times,
+    /// "Make" counted in times the recipe is done (0.24.0, "doubles don't count"): the item's step runs that many times,
     /// so what doubling adds comes on top instead of ending it early. <see cref="Times"/> is the number asked for.
     /// </summary>
     public bool ByTimes;
     /// <summary>With <see cref="Task"/>, <see cref="ByTimes"/> or <see cref="Level"/>: how many more times the item's recipe is done.</summary>
     public long Times;
     /// <summary>
-    /// A plan to a skill level (0.22.0, asked by Drakorex on Discord): the item is made until <see cref="Skill"/> (its
+    /// A plan to a skill level (0.24.0, asked by Drakorex on Discord): the item is made until <see cref="Skill"/> (its
     /// name, as a level goal names it) reaches this level, and <see cref="Times"/> is how many times its recipe gives
     /// the XP for it, counted from the level the queue's earlier steps for that skill reach. 0 for other plans.
     /// </summary>
@@ -162,7 +162,7 @@ public sealed class PlanResult
     public string Skill = "";
     /// <summary>With <see cref="Level"/>: the way gives XP the plan cannot tell (gathering): one step until the level, no count.</summary>
     public bool XpUnknown;
-    /// <summary>An unlock checkpoint the plan works to (0.22.0; its words): the item's step is "make N more" (what the
+    /// <summary>An unlock checkpoint the plan works to (0.24.0; its words): the item's step is "make N more" (what the
     /// checkpoint counts is what is gained, not what the bank holds).</summary>
     public string? Unlock;
 }
@@ -181,7 +181,7 @@ public static class Planner
 
     /// <summary>
     /// XP one action gives with the character's bonuses, as the game's "Skill XP gained per action" tooltip shows it
-    /// (0.22.0). The live value reads 0 for a recipe that is not selected (Firemaking): then base XP plus the flat and
+    /// (0.24.0). The live value reads 0 for a recipe that is not selected (Firemaking): then base XP plus the flat and
     /// percent XP bonuses, and the given base XP if even that cannot be read.
     /// </summary>
     static double XpOf(GamesByMalcs.Melvor2.Components.Experience.ExperienceStats? e, double baseXp)
@@ -198,7 +198,7 @@ public static class Planner
     }
 
     /// <summary>
-    /// XP one action of a step gives now, with the character's bonuses (0.22.0), or 0 when it cannot be told. The same
+    /// XP one action of a step gives now, with the character's bonuses (0.24.0), or 0 when it cannot be told. The same
     /// reading the planner's "Skill level" uses, for any action: also Astrology, which makes no item for a plan to start
     /// from (a study of a constellation). Not used by the window yet: kept for a step's "until level" forecast.
     /// </summary>
@@ -214,7 +214,7 @@ public static class Planner
     }
 
     /// <summary>
-    /// The smallest chance a try is planned with. Since 0.22.0 the same tiny floor everywhere (it was 1% for most
+    /// The smallest chance a try is planned with. Since 0.24.0 the same tiny floor everywhere (it was 1% for most
     /// sources): with 1% a 0.1% chest drop was planned with ten times too few tries.
     /// </summary>
     const double MinChance = 1e-6;
@@ -224,7 +224,7 @@ public static class Planner
     static Dictionary<Item, List<Maker>>? s_makers;
 
     /// <summary>
-    /// Every way to get every item. Kept for two seconds (0.22.0): the open planner works its plan out every second and
+    /// Every way to get every item. Kept for two seconds (0.24.0): the open planner works its plan out every second and
     /// each step that rechecks its number does it again, and reading every enemy's drops and every chest is not cheap.
     /// Bonuses and unlocks change slowly; whether a way is locked is looked at by each plan anyway.
     /// </summary>
@@ -282,12 +282,12 @@ public static class Planner
         {
             case WoodcuttingActionComponent c:
                 // A tree takes one hit per point of health (bonus damage only makes it faster), then gives its logs.
-                // Since 0.22.0 also what a tree gives now and then (Sticks from a Flax Bush), per cut and per hit.
+                // Since 0.24.0 also what a tree gives now and then (Sticks from a Flax Bush), per cut and per hit.
                 foreach ((WoodcuttingRecipe recipe, WoodcuttingTree tree) in c.Trees)
                 {
                     double health = tree.Stats.MaxHealth.Value, seconds = health * tree.Stats.Interval.Value / 1000.0;
                     Maker cut = New(recipe.Id, recipe.DisplayName.Text, recipe.Product.Item, tree.Stats.ProductQuantity.Value, seconds);
-                    // XP per full cut (0.22.0, for "Skill level"): the game's "Skill XP gained per action" (96 for a Yew
+                    // XP per full cut (0.24.0, for "Skill level"): the game's "Skill XP gained per action" (96 for a Yew
                     // Tree at Drakorex's bonuses; per hit it would be ~345k/hr, so it is per cut). The base XP if the live value reads 0.
                     cut.Xp = XpOf(tree.Stats.Experience, recipe.BaseExperience);
                     list.Add(cut);
@@ -304,12 +304,12 @@ public static class Planner
                         hits <= 0 ? 0 : hits * rock.Stats.Interval.Value / 1000.0);
                     ore.Xp = XpOf(rock.Stats.Experience, recipe.BaseExperience);   // (per rock broken, like a tree: Drakorex)
                     list.Add(ore);
-                    if (hits > 0) Extras(recipe.Id, recipe.DisplayName.Text, recipe.RandomProductsPerHit, hits, hits * rock.Stats.Interval.Value / 1000.0);   // (gems, since 0.22.0)
+                    if (hits > 0) Extras(recipe.Id, recipe.DisplayName.Text, recipe.RandomProductsPerHit, hits, hits * rock.Stats.Interval.Value / 1000.0);   // (gems, since 0.24.0)
                 }
                 break;
 
             case CombatActionComponent { Entity: CombatEntity combat }:
-                // A fight (0.22.0): what a kill drops, as the monster's page shows it. The time of a kill depends on the
+                // A fight (0.24.0): what a kill drops, as the monster's page shows it. The time of a kill depends on the
                 // fight, so none is promised; and a fight is only planned when asked for (see Maker.OnlyAsked).
                 foreach (BaseCombatArea area in combat.Areas.ActiveAreas.Keys)
                 {
@@ -327,7 +327,7 @@ public static class Planner
                         }
                     }
                 }
-                // A dungeon (0.22.0): what a clear gives (Hobgolbin Chests from the Hobgolbin Camp), one clear per action.
+                // A dungeon (0.24.0): what a clear gives (Hobgolbin Chests from the Hobgolbin Camp), one clear per action.
                 foreach (Dungeon dungeon in combat.Areas.ActiveAreas.Keys.OfType<Dungeon>())
                     foreach (var (item, perClear, chance) in Drops(dungeon.Rewards))
                     {
@@ -346,7 +346,7 @@ public static class Planner
                     if (weights <= 0) continue;
                     (double min, double max) = recipe.Stats.Interval.Value;
                     double top = products.Max(p => (double)p.Weight);
-                    // XP per try (0.22.0): the game gives it for every try, junk too. A try that misses the fish brings junk,
+                    // XP per try (0.24.0): the game gives it for every try, junk too. A try that misses the fish brings junk,
                     // unless the junk re-roll chance turns it into a fish after all.
                     double fishXp = XpOf(recipe.Stats.Experience, recipe.Recipe.BaseExperience);
                     double fishChance = Math.Clamp(recipe.Stats.FishChance.Value, 0, 1), reroll = 0;
@@ -360,7 +360,7 @@ public static class Planner
                         fish.Xp = fishXp;
                         list.Add(fish);
                     }
-                    // Since 0.22.0 also the spot's special finds (Rope...) and its junk. The game tries the specials from the
+                    // Since 0.24.0 also the spot's special finds (Rope...) and its junk. The game tries the specials from the
                     // rarest up and stops at the first found, then may find a second the same way (its own code).
                     double second = 0, notYet = 1;
                     try { second = Math.Clamp(recipe.Stats.SecondSpecialItemChance.Total.Value, 0, 1); } catch (Exception) { }
@@ -384,9 +384,9 @@ public static class Planner
                 break;
 
             case ThievingActionComponent c:
-                // Thieving (0.22.0): what a successful steal drops, common and rare (as the target's page shows it). A
+                // Thieving (0.24.0): what a successful steal drops, common and rare (as the target's page shows it). A
                 // heist's completion drops count once per its stages.
-                // A try's time (0.22.0, asked by Drakorex on Discord): the interval, plus a stun after a failed try
+                // A try's time (0.24.0, asked by Drakorex on Discord): the interval, plus a stun after a failed try
                 // unless it is avoided, on average. Food eaten and hitpoints are not counted.
                 foreach ((ThievingRecipe recipe, ActiveThievingRecipe active) in c.ActiveRecipes)
                 {
@@ -427,7 +427,7 @@ public static class Planner
                 break;
 
             case AgilityActionComponent c:
-                // Agility (0.22.0): what a lap of a course gives (Arena Reward Tokens), once per lap.
+                // Agility (0.24.0): what a lap of a course gives (Arena Reward Tokens), once per lap.
                 foreach (AgilityCourse course in c.Courses.Keys)
                     foreach (ItemQuantity reward in course.CompletionRewards?.Items ?? (IEnumerable<ItemQuantity>)Array.Empty<ItemQuantity>())
                     {
@@ -436,11 +436,11 @@ public static class Planner
                         double lapTime = 0;
                         try { if (c.Courses[course].SelectedPath is { } run) lapTime = run.Obstacles.Sum(o => o.Stats.Interval.Value / Math.Max(0.05, o.GetSuccessChance())) / 1000.0; } catch (Exception) { lapTime = 0; }
                         Maker lap = New(course.Id, course.DisplayName.Text, reward.Item, reward.Quantity, lapTime, main: false);
-                        // XP per lap completed (0.22.0, Drakorex): the path chosen on the course
+                        // XP per lap completed (0.24.0, Drakorex): the path chosen on the course
                         try { if (c.Courses[course].SelectedPath is { } path) lap.Xp = XpOf(path.Stats.Experience, path.Path.BaseExperience); } catch (Exception) { }
                         list.Add(lap);
                     }
-                // An obstacle's reward (0.22.0, read from the game's code): a lap ends by picking one of the path's
+                // An obstacle's reward (0.24.0, read from the game's code): a lap ends by picking one of the path's
                 // obstacles at random and rolling its rewards. Only the commonest can come out (the roll keeps the last
                 // that fits), with the rewards' chances added up. It is handed over when that obstacle is passed next lap,
                 // and lost if any obstacle up to it fails first, unless that obstacle keeps rewards on a fail.
@@ -487,7 +487,7 @@ public static class Planner
                 // Every try to
                 // trap the animal uses up a trap (unless the animal is hunted without one), and only some tries catch
                 // it: one action here is one try, so the traps are planned like any other material.
-                // Since 0.22.0 the bait the animal is set to use (its own box on the Hunting page) is planned like the
+                // Since 0.24.0 the bait the animal is set to use (its own box on the Hunting page) is planned like the
                 // trap, one per try, and so are the survey finds a hunt brings back (Small Survey Findings...), at most
                 // one per hunt, as side products: a plan can open them for the seeds inside (Drakorex on Discord).
                 foreach (ActiveHuntingAnimal animal in c.Locations.Values.SelectMany(l => l.Animals))
@@ -499,7 +499,7 @@ public static class Planner
                     if (bait != null) costs.Add((bait, 1));
                     double catches = 1;
                     try { catches = Math.Clamp(animal.Stats.TrappingSuccessChance.Value, 0.01, 1); } catch (Exception) { }
-                    // A try's time, as the game runs a hunt (0.22.0, read from its code): surveys until one finds tracks (the
+                    // A try's time, as the game runs a hunt (0.24.0, read from its code): surveys until one finds tracks (the
                     // third always does), the tracking steps (a skip chance jumps two), then a trap. A trap that fails is
                     // tried again (the re-attempt chance) or sends the hunt back the fewest tracking steps first. Spread
                     // over the tries one catch takes, as one action here is one try (a trap and a bait each).
@@ -552,7 +552,7 @@ public static class Planner
                         maker.Xp = huntXp;
                         list.Add(maker);
                     }
-                    // A rare species (0.22.0): now and then a catch is one, with its own extra drops (the Golden Chicken's egg).
+                    // A rare species (0.24.0): now and then a catch is one, with its own extra drops (the Golden Chicken's egg).
                     double species = animal.Animal.RareSpecies?.TotalWeight ?? 0;
                     if (rare > 0 && species > 0)
                         foreach (WeightedHuntingAnimalSpecies w in animal.Animal.RareSpecies!.Items)
@@ -570,7 +570,7 @@ public static class Planner
         }
     }
 
-    /// <summary>What a kill or a dungeon clear drops (0.22.0): each item, how many on average, and the chance of getting any.</summary>
+    /// <summary>What a kill or a dungeon clear drops (0.24.0): each item, how many on average, and the chance of getting any.</summary>
     static IEnumerable<(Item Item, double Per, double Chance)> Drops(CombatDrops? loot)
     {
         var drops = new List<(Item Item, double Per, double Chance)>();
@@ -587,7 +587,7 @@ public static class Planner
     }
 
     /// <summary>
-    /// Chests, bags and other items the bank opens (0.22.0): one maker per thing that can come out, the chest its one
+    /// Chests, bags and other items the bank opens (0.24.0): one maker per thing that can come out, the chest its one
     /// cost. What always comes out counts in full; a drop from the table counts with its share of the table's weight.
     /// A chest that holds itself is left out (the plan would go round).
     /// </summary>
@@ -628,7 +628,7 @@ public static class Planner
             if (stats.Product != null) products.Add((stats.Product.Value.Item, stats.Product.Value.Quantity, 1));
             if (stats.Products != null)
                 products.AddRange(stats.Products.Values.Select(v => (v.Value.Item, (double)v.Value.Quantity, Math.Clamp(v.Value.Chance, 0, 1))));
-            // Firemaking (0.22.0): what burning gives now and then (Ash, Charcoal) is in its own list.
+            // Firemaking (0.24.0): what burning gives now and then (Ash, Charcoal) is in its own list.
             if (stats is FiremakingActionStats fire && fire.ProductChances != null)
                 products.AddRange(fire.ProductChances.Values.Select(v => (v.Value.Item, (double)v.Value.Quantity, Math.Clamp(v.Value.Chance, 0, 1))));
             if (products.Count == 0) continue;
@@ -675,10 +675,10 @@ public static class Planner
     }
 
     /// <summary>
-    /// The mastery tasks a plan can work to for an item (0.22.0): the counted tasks of a recipe that makes it ("Create
+    /// The mastery tasks a plan can work to for an item (0.24.0): the counted tasks of a recipe that makes it ("Create
     /// 500 Copper Gear Melee Weapons" for a Copper Sword), not the ones about its materials. Unfinished ones first.
     /// </summary>
-    /// <summary>The items with an unfinished mastery task a plan can work to (0.22.0): the list of "Mastery task".</summary>
+    /// <summary>The items with an unfinished mastery task a plan can work to (0.24.0): the list of "Mastery task".</summary>
     public static List<Item> TaskItems(Game game)
     {
         var unlocks = Checkpoints(game).Select(c => c.Item).ToHashSet();
@@ -690,7 +690,7 @@ public static class Planner
     }
 
     /// <summary>
-    /// An unlock checkpoint (0.22.0, asked by Drakorex on Discord): a locked recipe that needs so many of an item gained
+    /// An unlock checkpoint (0.24.0, asked by Drakorex on Discord): a locked recipe that needs so many of an item gained
     /// first ("Gain 750 Astrology Potion P1-A from Herblore" for the next potency). <see cref="Key"/> is
     /// "unlock|skill|recipe|item"; <see cref="Left"/> how many are still to gain.
     /// </summary>
@@ -728,7 +728,7 @@ public static class Planner
     }
 
     /// <summary>
-    /// How many more times a mastery task counts (0.22.0): its size less its progress and less what the queue's steps
+    /// How many more times a mastery task counts (0.24.0): its size less its progress and less what the queue's steps
     /// not done yet will still add to it (a step brewing a potion the task counts). True, with the reason in the
     /// result, when there is nothing left to plan.
     /// </summary>
@@ -745,7 +745,7 @@ public static class Planner
 
     public static List<Mastery.Task> TasksFor(Game game, Item item) =>
         (Makers(game).GetValueOrDefault(item) ?? new()).Where(m => !m.Hidden && !m.OnlyAsked)
-            .Concat(UsersOf(game, item).Where(m => m.Action is FiremakingActionComponent))   // (burning it, 0.22.0)
+            .Concat(UsersOf(game, item).Where(m => m.Action is FiremakingActionComponent))   // (burning it, 0.24.0)
             .SelectMany(m =>
             {
                 Mastery.StepRefs refs = RefsOf(m);
@@ -754,7 +754,7 @@ public static class Planner
             .Distinct().OrderBy(t => t.Done ? 1 : 0).ToList();
 
     /// <summary>
-    /// What uses an item up ("Use up", 0.22.0): every action with it among its materials, one per action (a recipe that
+    /// What uses an item up ("Use up", 0.24.0): every action with it among its materials, one per action (a recipe that
     /// gives several things is one way), not a chest; the one that needs the least else first, then the fastest.
     /// </summary>
     static List<Maker> UsersOf(Dictionary<Item, List<Maker>> makers, Item item) =>
@@ -762,7 +762,7 @@ public static class Planner
             .GroupBy(m => m.Key).Select(g => g.OrderByDescending(m => m.Main).First())
             .OrderBy(m => m.Costs.Count).ThenBy(m => m.Seconds <= 0 ? double.MaxValue : m.Seconds).ToList();
 
-    /// <summary>What uses an item up, for the planner's "used by" list (0.22.0).</summary>
+    /// <summary>What uses an item up, for the planner's "used by" list (0.24.0).</summary>
     public static List<Maker> UsersOf(Game game, Item item) => UsersOf(Makers(game), item);
 
     /// <summary>What a maker offers for matching tasks: its target's, and the item it makes ("Gain 850 Mithril Arrows").</summary>
@@ -774,7 +774,7 @@ public static class Planner
     }
 
     /// <summary>
-    /// Every way to get an item that a plan may use ("made with", 0.22.0): what makes it, hunts, chests. The one a plan
+    /// Every way to get an item that a plan may use ("made with", 0.24.0): what makes it, hunts, chests. The one a plan
     /// takes by itself comes first.
     /// </summary>
     /// <param name="material">For a material: a fight or a chest is not the plan's own choice, so the first is the best other way.</param>
@@ -786,7 +786,7 @@ public static class Planner
 
     /// <summary>
     /// The items a plan can be asked for: everything some action on the queue produces, also as a side product (the
-    /// seeds a bird drops, since 0.22.0), and what comes out of a chest a skill brings back (survey finds). What only
+    /// seeds a bird drops, since 0.24.0), and what comes out of a chest a skill brings back (survey finds). What only
     /// comes out of chests from elsewhere (monster drops) is left out: the plan could only say "bring the chest".
     /// </summary>
     public static List<Item> Makeable(Game game)
@@ -808,10 +808,11 @@ public static class Planner
     /// </summary>
     static Dictionary<Item, long> StockAfterQueue(Game game, Dictionary<Item, List<Maker>> makers, IEnumerable<Step> queued)
     {
-        Queue.Forecast f = Queue.Foresee(game, queued, thisRound: false, warn: false);
+        // (the bank only: what is worn or in a toolbelt is not used as an ingredient, whatever "count as in the bank" says)
+        Queue.Forecast f = Queue.Foresee(game, queued, thisRound: false, warn: false, new Queue.Forecast { BankOnly = true });
         var stock = new Dictionary<Item, long>();
         foreach (Item item in makers.Keys.Concat(makers.Values.SelectMany(l => l).SelectMany(m => m.Costs).Select(c => c.Item)).Distinct())
-            stock[item] = f.Stock.TryGetValue(item.Id, out double n) ? (long)Math.Floor(n) : Queue.InTheBank(game, item);
+            stock[item] = f.Stock.TryGetValue(item.Id, out double n) ? (long)Math.Floor(n) : Bank(game)?.Inventory.GetQuantity(item) ?? 0;
         return stock;
     }
 
@@ -847,12 +848,12 @@ public static class Planner
     /// Ironsteel Bars the character cannot make yet. Actions the game does not show at the moment (quest targets) are
     /// never chosen: the player could not find them on the skill page, and they only exist for the quest.
     /// </summary>
-    /// <param name="forItem">Choosing for the plan's own item: a chest or a fight may be the way when nothing else is (0.22.0).</param>
+    /// <param name="forItem">Choosing for the plan's own item: a chest or a fight may be the way when nothing else is (0.24.0).</param>
     static Maker? Choose(List<Maker>? candidates, Dictionary<Maker, string> problems, Func<Maker, bool> chainOpen, bool forItem = false)
     {
         var all = candidates?.Where(m => !m.Hidden).ToList();
         candidates = all?.Where(m => forItem || !m.OnlyAsked).ToList();
-        // (0.22.0) a material that only comes out of something opened (Seaweed from Seaweed Clumps) is got that way
+        // (0.24.0) a material that only comes out of something opened (Seaweed from Seaweed Clumps) is got that way
         // rather than brought by the player; a fight is still only taken when asked for
         if (candidates is { Count: 0 } && all != null) candidates = all.Where(m => m.Opens).ToList();
         if (candidates == null || candidates.Count == 0) return null;
@@ -865,7 +866,7 @@ public static class Planner
     }
 
     /// <summary>
-    /// The skill levels the queue's steps not done yet will reach (by skill name), while a plan is worked out (0.22.0,
+    /// The skill levels the queue's steps not done yet will reach (by skill name), while a plan is worked out (0.24.0,
     /// asked by Drakorex on Discord): "Teak Logs to Firemaking 45" queued first lets a plan burn Maple Logs (Firemaking 45)
     /// after it. ponytail: thread-static, set by Compute for its own run, so the many helpers need no extra parameter.
     /// </summary>
@@ -913,15 +914,16 @@ public static class Planner
     /// With <paramref name="more"/> the number means "this many on top of what I have (and what the queue will make)".
     /// With <paramref name="everything"/> the bank is not counted at all: every material gets its step, for the whole
     /// amount (a queue that starts over makes one round's worth each time, without leftovers piling up).
-    /// With <paramref name="via"/> (0.22.0, "Make with") the item itself is made that way (that animal, that chest),
+    /// With <paramref name="via"/> (0.24.0, "Make with") the item itself is made that way (that animal, that chest),
     /// whatever would be faster; its materials still take the best way.
     /// </summary>
     public static PlanResult Compute(Game game, Item item, long own, IEnumerable<Step>? queued = null, bool more = false, bool everything = false, string? via = null,
-        Mastery.Task? task = null, bool byTimes = false, IReadOnlyDictionary<string, string>? ways = null, bool useUp = false, int toLevel = 0)
+        Mastery.Task? task = null, bool byTimes = false, IReadOnlyDictionary<string, string>? ways = null, bool useUp = false, int toLevel = 0,
+        IEnumerable<Step>? levelsFrom = null)
     {
         // (a plan inside a plan, Resized from a step, keeps the outer levels)
         Dictionary<string, int>? outer = s_queuedLevels;
-        s_queuedLevels = QueuedLevels(queued ?? Queue.Steps);
+        s_queuedLevels = QueuedLevels(levelsFrom ?? queued ?? Queue.Steps);
         try { return ComputeCore(game, item, own, queued, more, everything, via, task, byTimes, ways, useUp, toLevel); }
         finally { s_queuedLevels = outer; }
     }
@@ -942,7 +944,7 @@ public static class Planner
         {
             if (chosen.TryGetValue(i, out Maker? m)) return m;
             if (!choosing.Add(i)) return null;
-            // A chest comes from fights and dungeons only: for one, those may be chosen too (0.22.0).
+            // A chest comes from fights and dungeons only: for one, those may be chosen too (0.24.0).
             m = Choose(makers.GetValueOrDefault(i), problems, ChainOpen, forItem: i == item && !useUp || i.Capabilities.TryGet<OpenableCapability>(out _));
             choosing.Remove(i);
             return chosen[i] = m;
@@ -960,7 +962,7 @@ public static class Planner
         long Stock(Item i) => everything ? 0 : stock.TryGetValue(i, out long n) ? n : Bank(game)?.Inventory.GetQuantity(i) ?? 0;
 
         result.StockBefore = everything ? Bank(game)?.Inventory.GetQuantity(item) ?? 0 : Stock(item);
-        // Burning it (0.22.0, asked by Drakorex on Discord): a skill level or a mastery task that Firemaking gives by
+        // Burning it (0.24.0, asked by Drakorex on Discord): a skill level or a mastery task that Firemaking gives by
         // burning the item (Teak Logs to Firemaking 45, "Burn 500 Teak Logs") is planned as using the item up, the
         // logs got first. Taken when "made with" picks the fire, or when the way the item is made gives no XP / does
         // not count for the task. ponytail: Firemaking only, the one skill whose point is using its material up.
@@ -980,7 +982,7 @@ public static class Planner
         }
         if (task != null && burn == null)
         {
-            // A mastery task (0.22.0) mostly counts the times its recipe is done, not the items: what doubling adds does
+            // A mastery task (0.24.0) mostly counts the times its recipe is done, not the items: what doubling adds does
             // not bring it closer. So the item is made by a recipe the task counts, that many times more. A task that
             // counts the items ("Gain 850 Mithril Arrows") is that many items more, doubling included.
             more = false;
@@ -993,19 +995,19 @@ public static class Planner
             chosen[item] = counted;
         }
         if (task == null && byTimes && more) { result.ByTimes = true; result.Times = own; }
-        // The item's line is a number of times its recipe is done; a task that counts the items made (0.22.0) is
+        // The item's line is a number of times its recipe is done; a task that counts the items made (0.24.0) is
         // planned like "make this many more" instead, doubling and all.
         bool inTimes = burn == null && (task is { CountsItems: false } || result.ByTimes || toLevel > 0);
         if (more) result.Own = own = Stock(item) + own;
         if (task == null && !useUp && via != null && makers.GetValueOrDefault(item)?.FirstOrDefault(m => m.Key == via && !m.Hidden) is { } way) chosen[item] = way;
-        // The ways the player picked for materials (0.22.0, by a click on a plan's step): whatever would be faster.
+        // The ways the player picked for materials (0.24.0, by a click on a plan's step): whatever would be faster.
         foreach ((string id, string key) in ways ?? new Dictionary<string, string>())
             if (makers.Keys.FirstOrDefault(i => i.Id == id) is { } material && material != item
                 && makers[material].FirstOrDefault(m => m.Key == key && !m.Hidden) is { } picked) chosen[material] = picked;
         if (useUp && ways != null && ways.TryGetValue(item.Id, out string? itemWay)
             && makers.GetValueOrDefault(item)?.FirstOrDefault(m => m.Key == itemWay && !m.Hidden) is { } gather) chosen[item] = gather;
 
-        // "Use up" (0.22.0): the action that uses the item, and how many times it is done; the item is a material then.
+        // "Use up" (0.24.0): the action that uses the item, and how many times it is done; the item is a material then.
         Maker? consumer = null;
         long uses = 0;
         if (useUp)
@@ -1090,7 +1092,7 @@ public static class Planner
             line.Actions = inTimes && i == item
                 ? (maker.Certain && maker.Chance >= 1 ? line.Missing : (long)Math.Ceiling(line.Missing / Math.Max(0.01, maker.Counts) * LuckMargin))
                 : Actions(line.Missing, maker);
-            // The time is for the tries it takes on average (0.22.0): the tries planned above are the number that runs
+            // The time is for the tries it takes on average (0.24.0): the tries planned above are the number that runs
             // short only about 1 time in 100, which for a drop needed only a few times is several times the average
             // (13 Pack of Vials from the Herbalist: about 25 tries on average, 176 to be that sure). The step itself
             // ends on the bank, so only the forecast changes.
@@ -1158,12 +1160,12 @@ public static class Planner
     }
 
     /// <summary>
-    /// A plan to a skill level (0.22.0): how many times the item's recipe gives the XP from where the skill will be to
+    /// A plan to a skill level (0.24.0): how many times the item's recipe gives the XP from where the skill will be to
     /// <paramref name="level"/>. "Where it will be" is its XP now, or the highest level goal for that skill among the
     /// queue's steps not done yet, so "Rune Lanterns to 73, then Dawnsteel Lanterns to 99" plans the second from 73.
     /// False (with the reason in the result) when it cannot be told or there is nothing to do.
     /// </summary>
-    /// <summary>The level and level cap of the skill that would make the item (its best way), or null (0.22.0: the
+    /// <summary>The level and level cap of the skill that would make the item (its best way), or null (0.24.0: the
     /// planner's "Skill level" box starts one above it).</summary>
     public static (int Level, int Cap)? SkillLevelFor(Game game, Item item, string? way = null)
     {
@@ -1206,10 +1208,11 @@ public static class Planner
     }
 
     /// <summary>
-    /// A material step's number worked out again from the bank as it is now (0.22.0; see <see cref="Step.Plan"/>): how
+    /// A material step's number worked out again from the bank as it is now (0.24.0; see <see cref="Step.Plan"/>): how
     /// many of its item the bank must hold for what the plan's item (or its mastery task) still lacks. 0 when the plan
     /// needs no more of it; null when it cannot be told (the item or the task is no longer in the game), so the step
     /// keeps its number. The steps in the queue are not forecast here: the bank is read as it is when its turn comes.
+    /// The levels they will reach still count (a material whose way waits for a level another lane is training).
     /// </summary>
     public static int? Resized(Game game, Step step)
     {
@@ -1218,18 +1221,20 @@ public static class Planner
         Mastery.Task? task = plan.Task == null ? null : Mastery.Find(plan.Task);
         if (plan.Task != null && task == null) return null;
         if (task is { Done: true }) return 0;
-        PlanResult result = Compute(game, item, (long)Math.Ceiling(plan.Own), Array.Empty<Step>(), more: plan.More == true, via: plan.Via, task: task, ways: plan.Ways, toLevel: plan.Level ?? 0);
+        PlanResult result = Compute(game, item, (long)Math.Ceiling(plan.Own), Array.Empty<Step>(), more: plan.More == true, via: plan.Via, task: task, ways: plan.Ways, toLevel: plan.Level ?? 0,
+            levelsFrom: Queue.Steps.Where(s => s != step));
         if (plan.Level is > 0 && result.Level == 0) return null;                // the XP cannot be told now: as it was
         if (plan.Level is > 0 && result.Times <= 0) return 0;                   // the skill is there already
         if (task == null && plan.Level is not > 0 && plan.More != true && result.StockBefore >= plan.Own) return 0;   // the bank already holds the plan's number
         if (result.Steps.Count == 0 && result.Problem != "") return null;   // it cannot be told now (nothing makes it): as it was
         PlanLine? line = result.Steps.FirstOrDefault(l => !l.Bonus && l.Item.Id == step.Subject);
+        if (line == null && result.Supply.Any(l => l.Item.Id == step.Subject && l.Missing > 0)) return null;   // (still missing, but no way now: as it was)
         return line == null ? 0 : (int)Math.Min(int.MaxValue, line.Need);
     }
 
     /// <summary>
     /// After a step (a hunt, a tree, a rock, a fight or dungeon), an Open step for what it brings back that opens (survey finds, nests, geodes, boss chests) when it can hold something the plan needs
-    /// (0.22.0): Greentail Birds drop Penril seeds, and so do their Small Survey Findings. The plan does not count on
+    /// (0.24.0): Greentail Birds drop Penril seeds, and so do their Small Survey Findings. The plan does not count on
     /// what comes out (it is luck), but opening them each round leaves less to hunt the next round. A chest the plan
     /// already opens by its own step gets no second one.
     /// </summary>
@@ -1239,7 +1244,7 @@ public static class Planner
         var all = makers.Values.SelectMany(l => l).ToList();
         for (int at = 0; at < result.Steps.Count; at++)
         {
-            // (since 0.22.0 after any step, not only a hunt: bird nests from trees, chests from Thieving and fights)
+            // (since 0.24.0 after any step, not only a hunt: bird nests from trees, chests from Thieving and fights)
             Maker source = result.Steps[at].Maker!;
             if (source.Opens || source.Action == null) continue;
             var chests = all.Where(m => !m.Opens && m.Action == source.Action && m.Target.Id == source.Target.Id
@@ -1266,7 +1271,7 @@ public static class Planner
     /// With <paramref name="skipWhenEnough"/> ("Own in total" only, 0.20.0, asked on Nexus) every step but the sale gets
     /// "only if the bank holds fewer than N [the item]": a round in which the bank already holds enough takes none of
     /// the chain, so no ore is mined for daggers nobody needs.
-    /// With <paramref name="follow"/> (0.22.0, "materials follow what is missing") every material step remembers the
+    /// With <paramref name="follow"/> (0.24.0, "materials follow what is missing") every material step remembers the
     /// plan and works its number out again when its turn comes (see <see cref="Resized"/>); the item's own step keeps
     /// the number asked for. Not with "every material" and "Make" (a round of "make N more" has no end to work back
     /// from) nor "doubles don't count" (what the item still lacks is a count of times, not of items in the bank).
@@ -1280,7 +1285,7 @@ public static class Planner
     }
 
     /// <summary>
-    /// A plan in batches (0.22.0, asked by Drakorex on Discord): one batch ("make <paramref name="batch"/> more", every
+    /// A plan in batches (0.24.0, asked by Drakorex on Discord): one batch ("make <paramref name="batch"/> more", every
     /// material topped up to what that batch needs) is kept as a saved queue of its own, and the queue gets one step
     /// that runs it again and again until the plan's goal is reached (the bank holds the number, the skill its level,
     /// the mastery task is complete). Long chains then never gather far ahead of what the last step uses, and a queue
@@ -1321,7 +1326,8 @@ public static class Planner
             else (last.More ??= new List<Goal>()).Add(goal.Copy());
         }
         string name = Share.CleanName($"Plan: {plan.Item.DisplayName.GetPluralText(2)} (batches of {batch})");
-        for (int n = 2; Queue.GetPreset(name) != null; n++) name = Share.CleanName($"Plan: {plan.Item.DisplayName.GetPluralText(2)} (batches of {batch}) {n}");
+        string first = name;
+        for (int n = 2; Queue.GetPreset(name) != null; n++) name = Share.Numbered(first, n);
         if (!Queue.SavePlanQueue(name, inner)) return null;
         var steps = new List<Step>
         {
@@ -1338,7 +1344,7 @@ public static class Planner
     }
 
     /// <summary>
-    /// A plan as a saved queue of its own (0.22.0, asked by Drakorex on Discord): a top-up to run before a fight. The
+    /// A plan as a saved queue of its own (0.24.0, asked by Drakorex on Discord): a top-up to run before a fight. The
     /// whole plan is kept as a saved queue whose material steps recheck what is missing each time it runs, with an
     /// Equip step at the end when the item can be worn, eaten or put in a toolbelt. The queue gets one step that runs
     /// it once and comes back, only if the bank holds fewer than the plan's number ("Own in total"): with enough, none
@@ -1351,7 +1357,7 @@ public static class Planner
         if (!sell && EquipStepFor(game, plan.Item) is { } equip) inner.Add(equip);
         string name = Share.CleanName(plan.More ? $"Plan: {plan.Asked:N0} more {plan.Item.DisplayName.GetPluralText(2)}" : $"Plan: {plan.Own:N0} {plan.Item.DisplayName.GetPluralText(2)}");
         string unique = name;
-        for (int n = 2; Queue.GetPreset(unique) != null; n++) unique = Share.CleanName($"{name} {n}");
+        for (int n = 2; Queue.GetPreset(unique) != null; n++) unique = Share.Numbered(name, n);
         if (!Queue.SavePlanQueue(unique, inner)) return null;
         Queue.AddRange(new[]
         {
@@ -1401,7 +1407,7 @@ public static class Planner
     {
         sell &= !plan.UseUp;   // (what is used up is not sold, nor offered on the anvil)
         // "Then sell them" for a recipe with the Sacrificial Anvil (Smithing) or Astral Offerings (Beastcrafting) unlocked
-        // (0.22.0, asked by Drakorex on Discord): any reward mode the game offers for the recipe gives its own rewards in
+        // (0.24.0, asked by Drakorex on Discord): any reward mode the game offers for the recipe gives its own rewards in
         // place of the item, so it is used instead of a sale afterwards.
         // As the item never reaches the bank, that step counts the times it is made (or its mastery task), and the
         // materials cannot follow what the bank lacks.
@@ -1429,7 +1435,7 @@ public static class Planner
         Mastery.Task? task = plan.Task;
         var steps = plan.Steps.Select(line => line.Maker!.Opens ? Opening(line) : line.Consumes ? new Step
         {
-            // "Use up" (0.22.0): the action runs until it has used up that many of the item; burning to a level or for a
+            // "Use up" (0.24.0): the action runs until it has used up that many of the item; burning to a level or for a
             // mastery task runs until the game says it is there.
             Entity = line.Maker!.Entity.Id, TargetId = line.Maker.Target.Id, Extra = line.Maker.Target.Extra, Name = line.Maker.Name,
             Until = plan.Level > 0 ? Until.Level : task != null ? Until.Mastery : Until.Spent,
@@ -1438,17 +1444,17 @@ public static class Planner
             SubjectName = plan.Level > 0 ? plan.Skill : task != null ? task.Text : plan.Item.DisplayName.GetPluralText(2), Lane = lane, If = shared?.Copy(),
         } : task != null && line.Item == plan.Item && !line.Bonus && !plan.UseUp ? new Step
         {
-            // The task's step ends when the game marks the task complete (0.22.0), however many doubling gave.
+            // The task's step ends when the game marks the task complete (0.24.0), however many doubling gave.
             Entity = line.Maker!.Entity.Id, TargetId = line.Maker.Target.Id, Extra = line.Maker.Target.Extra, Name = line.Maker.Name,
             Until = Until.Mastery, Amount = 1, Subject = task.Id, SubjectName = task.Text, Lane = lane, If = shared?.Copy(),
         } : plan.Level > 0 && line.Item == plan.Item && !line.Bonus && !plan.UseUp ? new Step
         {
-            // A plan to a skill level (0.22.0): the step ends when the skill gets there, however many it takes.
+            // A plan to a skill level (0.24.0): the step ends when the skill gets there, however many it takes.
             Entity = line.Maker!.Entity.Id, TargetId = line.Maker.Target.Id, Extra = line.Maker.Target.Extra, Name = line.Maker.Name,
             Until = Until.Level, Amount = plan.Level, Subject = plan.Skill, SubjectName = plan.Skill, Lane = lane, If = shared?.Copy(),
         } : plan.ByTimes && line.Item == plan.Item && !line.Bonus && !plan.UseUp ? new Step
         {
-            // "Doubles don't count" (0.22.0): the recipe is done this many times, whatever doubling adds.
+            // "Doubles don't count" (0.24.0): the recipe is done this many times, whatever doubling adds.
             Entity = line.Maker!.Entity.Id, TargetId = line.Maker.Target.Id, Extra = line.Maker.Target.Extra, Name = line.Maker.Name,
             Until = Until.Times, Amount = plan.Times, Subject = line.Item.Id, SubjectName = line.ItemName, Lane = lane, If = shared?.Copy(),
         } : new Step
@@ -1459,10 +1465,12 @@ public static class Planner
             Amount = (makeMore || plan.Unlock != null) && line.Item == plan.Item ? line.Missing : line.Need,
             Subject = line.Item.Id, SubjectName = line.ItemName, Lane = lane, If = shared?.Copy(),
             Plan = line.Item == plan.Item ? null : sizing?.Copy(),
-            // A fight, a pickpocket or a course stops when the food runs out (0.22.0), as a step added by hand does:
-            // with no food left (or none chosen) nothing is eaten, and the character can die.
-            Or = line.Maker.Action is CombatActionComponent or ThievingActionComponent or AgilityActionComponent ? new Goal { Until = Until.FoodRunsOut } : null,
         }).ToList();
+        // A fight, a pickpocket or a course stops when the food runs out, whatever its goal (a task, a level, "use up"),
+        // as a step added by hand does: with no food left (or none chosen) nothing is eaten, and the character can die.
+        for (int i = 0; i < steps.Count; i++)
+            if (!plan.Steps[i].Maker!.Opens && plan.Steps[i].Maker!.Action is CombatActionComponent or ThievingActionComponent or AgilityActionComponent && steps[i].Or == null)
+                steps[i].Or = new Goal { Until = Until.FoodRunsOut };
         if (onAnvil)
         {
             Step made = steps[lastAt];
@@ -1481,7 +1489,7 @@ public static class Planner
         Until = Until.ItemBelow, Amount = Math.Min(plan.Own, Queue.MaxStopAmount), Subject = plan.Item.Id, SubjectName = plan.Item.DisplayName.GetPluralText(2),
     };
 
-    /// <summary>A step that opens all of a chest (or other openable item) but <paramref name="keep"/> (0.22.0).</summary>
+    /// <summary>A step that opens all of a chest (or other openable item) but <paramref name="keep"/> (0.24.0).</summary>
     public static Step OpenStep(Item item, long keep, int lane = 1) => new()
     {
         Entity = Step.OpenEntity, TargetId = item.Id, Extra = "", Name = "Open: " + item.DisplayName.GetPluralText(2),

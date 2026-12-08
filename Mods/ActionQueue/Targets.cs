@@ -186,6 +186,44 @@ public static class Targets
         return null;
     }
 
+    /// <summary>
+    /// The monster a fight target starts with, when that is known before it starts (0.23.0, for the loadout of each
+    /// monster): the master's task for a slayer target, the monster itself for one monster. Null for a dungeon (its
+    /// first monster is drawn when it starts) and for a master with no task yet.
+    /// </summary>
+    public static Enemy? FirstMonster(Game game, Target target)
+    {
+        if (target.Extra == Slayer) return Master(target.Id)?.CurrentTask;
+        if (target.Extra == Dungeon) return null;
+        if (!game.Entities.TryGetObjectById("MelvorBase:Combat", out GameEntity? e) || e is not CombatEntity combat) return null;
+        return combat.Areas.ActiveAreas.Keys.OfType<CombatArea>().Where(a => a.Id == target.Extra).SelectMany(a => a.Enemies).FirstOrDefault(m => m.Id == target.Id);
+    }
+
+    /// <summary>
+    /// Every monster the character can be sent to, with the place it is met (0.23.0, the window's "one monster" list):
+    /// the monsters a fight target meets first (a slayer master's areas, a dungeon's waves), then the rest, each once.
+    /// </summary>
+    public static List<(Enemy Monster, string Place, bool Own)> Monsters(Game game, Target? first)
+    {
+        var list = new List<(Enemy, string, bool)>();
+        if (!game.Entities.TryGetObjectById("MelvorBase:Combat", out GameEntity? e) || e is not CombatEntity combat) return list;
+        var seen = new HashSet<string>();
+        void Add(Enemy monster, string place, bool own) { if (seen.Add(monster.Id)) list.Add((monster, place, own)); }
+        var areas = combat.Areas.ActiveAreas.Keys.ToList();
+        if (first != null && first.Extra == Slayer && Master(first.Id) is { } master)
+            foreach (CombatArea area in master.Data.Areas)
+                foreach (Enemy monster in area.Enemies) Add(monster, area.DisplayName.Text, true);
+        if (first != null && first.Extra == Dungeon && areas.OfType<Dungeon>().FirstOrDefault(d => d.Id == first.Id) is { } dungeon)
+            foreach (DungeonEnemies wave in dungeon.Enemies)
+                foreach (WeightedEnemy w in wave.Enemies) Add(w.Enemy, dungeon.DisplayName.Text, true);
+        foreach (BaseCombatArea area in areas)
+        {
+            if (area is CombatArea normal) foreach (Enemy monster in normal.Enemies) Add(monster, area.DisplayName.Text, false);
+            else if (area is Dungeon d) foreach (DungeonEnemies wave in d.Enemies) foreach (WeightedEnemy w in wave.Enemies) Add(w.Enemy, area.DisplayName.Text, false);
+        }
+        return list;
+    }
+
     // ---------------------------------------------------------------- starting one thing
 
     /// <summary>
@@ -636,7 +674,7 @@ public static class Targets
         return new[] { r?.Requirements, (r as ICategorizedRecipe<RecipeCategory>)?.Category?.Requirements, group?.Requirements };
     }
 
-    /// <summary>A crafting recipe's own unlock requirements (Smithing to Herblore), or null for other actions (0.22.0).</summary>
+    /// <summary>A crafting recipe's own unlock requirements (Smithing to Herblore), or null for other actions (0.24.0).</summary>
     public static ConditionGroup? RecipeRequirements(ActionComponent action, Target target) => action switch
     {
         ArtisanActionComponent c => RecipeNeeds(c, target.Id),

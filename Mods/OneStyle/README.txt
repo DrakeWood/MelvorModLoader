@@ -1,10 +1,10 @@
-One Style 0.6.0  -  a mod for Melvor Idle 2
+One Style 0.6.1  -  a mod for Melvor Idle 2
 ==========================================
 
 Play the whole game with one combat style: melee, ranged or magic. Pick your class once
 and the game stops asking you to train the other two.
 
-Tested with game version 0.11.7 (the update of 25 November 2026) and Melvor Mod Loader 0.3.0.
+Tested with game version 0.11.8 (the update of 2 December 2026) and Melvor Mod Loader 0.3.1.
 
 
 REQUIRES
@@ -568,6 +568,16 @@ and include it when you ask for help.
 
 CHANGES
 -------
+0.6.1
+- Smoother frame rate: the rare item colours in the bank, on your gear and in drop lists
+  went through everything on the screen several times a second, which could take longer
+  than a frame. The mod now notes the cells and panels as the game makes them and colours
+  only the ones on screen. Found thanks to a lag report by Mstersir on Nexus
+- Smoother elite fights: every hit on a Warded elite and every heal of a Vampiric one redrew
+  the elite's look, and each redraw went through everything on the screen three times. The
+  mod now keeps the monster's picture and name panel from when the combat page opened
+- Tested with game version 0.11.8 and Melvor Mod Loader 0.3.1 (0.3.0 still works)
+
 0.6.0
 - Settings (asked for on Nexus, thank you!): the chance of Champions and Uniques, rare drops
   from normal monsters and dungeon chests, a Unique's own item, Ember and the normal spawns

@@ -47,7 +47,7 @@ public static class Mastery
         /// <summary>A goal that counts what is kept or used up ("Preserve 50 Dragonite Bars"): it is about a recipe's materials, not what it makes.</summary>
         public bool AboutMaterials { get; init; }
         /// <summary>
-        /// A goal that counts the items made (0.22.0: "Gain 850 Mithril Arrows", "Brew 15,000 Potency 1 Combat Potions",
+        /// A goal that counts the items made (0.24.0: "Gain 850 Mithril Arrows", "Brew 15,000 Potency 1 Combat Potions",
         /// a Create goal set to count the output), not the times the recipe is done: what doubling adds counts too.
         /// </summary>
         public bool CountsItems { get; init; }

@@ -1,4 +1,4 @@
-Action Queue 0.22.0  -  a mod for Melvor Idle 2
+Action Queue 0.24.0  -  a mod for Melvor Idle 2
 ==============================================
 
 Chains actions: do one thing until a goal is reached, then start the next. For example:
@@ -77,11 +77,14 @@ columns' widths; a double-click on one puts the normal widths back. All of it is
      step puts on all of them the bank holds, or makes it the bait Fishing uses or the food
      Combat eats; gear and food wait for the game to be open, the toolbelt and the bait do not
      (see EQUIP and BAIT). A plan kept as a saved queue ends with the same Equip step.
+  2e. For a slayer step or a dungeon, tick "switch loadout for each monster" to give melee,
+     ranged and magic monsters a loadout each, and a few single monsters one of their own
+     (see LOADOUT BY MONSTER).
   3. "Add step". Repeat for the next steps, then "Start the queue".
-  A step can also sell, equip, open chests, or go on with a saved queue: choose "Sell from the
-  bank", "Equip", "Go to a saved queue", "Open from the bank" or "Run a saved queue, then come
-  back" at the end of the skill list (see SELLING, EQUIP, GO TO A SAVED QUEUE, OPEN FROM THE
-  BANK and RUN A SAVED QUEUE, THEN COME BACK).
+  A step can also sell, equip, take something off, open chests, or go on with a saved queue:
+  choose "Sell from the bank", "Equip", "Unequip", "Go to a saved queue", "Open from the bank"
+  or "Run a saved queue, then come back" at the end of the skill list (see SELLING, EQUIP,
+  UNEQUIP, GO TO A SAVED QUEUE, OPEN FROM THE BANK and RUN A SAVED QUEUE, THEN COME BACK).
 While the queue runs, one line at the top of the screen shows the current step.
 The list's Time column shows how long a running step has been at it, and how long a finished
 one took. Only the time a step really runs counts, not the time it waits for materials or a
@@ -319,7 +322,8 @@ planner's Add button). Lanes are queues of their own that run at the same time:
   - "Start over at the end" works per lane: a short lane starts again as soon as it is
     through and does not wait for a long one. Under the list, "Lanes that start over" has a
     box per lane: untick one and that lane runs once and stays finished while the others
-    keep going round.
+    keep going round. A lane whose round did nothing but Equip and Unequip steps stays
+    finished as well (see UNEQUIP).
   - As many lanes run at once as Multitask has room for; two lanes that use the same skill
     take turns. With every step in lane 1 the queue works as one list, as before.
   - Up to 16 lanes: the list offers as many lanes as Multitask runs actions at once (at
@@ -368,6 +372,48 @@ Choose "Equip" at the end of the skill list, then what to put on:
     skipped with "this rare item is no longer owned".
 Example (start over at the end ON): fight the Golbins (the step ends when the arrows run
 out) -> Fletching: Bronze Arrows, make 500 more -> Equip: Bronze Arrows, keep 0 -> again.
+
+
+LOADOUT BY MONSTER
+------------------
+A slayer step or a dungeon fights many monsters, and each may want other gear. Choose
+"Slayer tasks of ..." or a dungeon, then tick "switch loadout for each monster" under the
+step's goals. A second row appears:
+  - "melee monsters", "ranged monsters", "magic monsters": the loadout for every monster that
+    fights with that style. It is one of the game's four loadouts, with its gear, food,
+    prayers and spells. "(keep)" switches nothing for them. The combat triangle helps here:
+    magic does best against melee monsters, melee against ranged ones, ranged against magic.
+  - "+ one monster" adds a row for one monster, up to three: its own loadout, which comes
+    before its style's. "(keep)" on such a row means no switch for that monster at all. The
+    step's own monsters (the master's areas, the dungeon's) are at the top of that list.
+  - Next to the box, a slayer step shows the master's task now and the loadout it would get.
+While the step runs, the queue switches each time a different monster appears, while it
+spawns and before the fight starts, so no attack is cut short. On a slayer step that is also
+how a new task's loadout goes on: as its first monster spawns. A step starts in the loadout
+of its first monster, so a loadout that cannot attack (a bow and no arrows) does not keep it
+from starting when the rule names another one.
+  - A loadout you pick by hand stays until a different monster comes. When the step starts
+    again (the next round, Run from here, Start after a pause) its rules are applied again.
+  - A locked loadout, or one this game does not have, is not switched to, and the step's
+    state says so. A loadout that cannot attack (out of runes, out of arrows) is switched to
+    anyway, and the step ends as any fight does, saying which loadout ran dry:
+    "done: out of runes (in 'Magic' for Golbin)".
+  - The State column says the loadout in use: "running 12 / 50 (in 'Magic' for Golbin)".
+    Point at the step's goal to see all of its rules.
+  - Gear is only changed while the game is open. While the game works out the time you were
+    away, a monster that needs another loadout than the one on is not fought in the wrong
+    gear: the step stops its fight and "waits for the game to be open (loadout ...)". Once
+    you are back it goes on in the right loadout. A monster that needs no change is fought
+    as usual while you are away.
+  - A loadout has its own food and toolbelt. "The food runs out" and "a toolbelt item runs
+    out" look at the loadout in use, and an Equip step for a potion fills the toolbelt of the
+    loadout worn at that moment.
+  - When the step is over the last loadout stays on. If the next step needs other gear, put
+    an Equip step with a loadout before it.
+  - With lanes, an Equip or Unequip step in another lane changes the same gear the fight
+    uses.
+  - Elements (fire, water...) are not part of the rules.
+  - A share code with these rules starts with AQ12: (older versions refuse it).
 
 
 FOOD
@@ -424,6 +470,31 @@ Example (start over at the end ON): Equip: Rabbit Oven Mitts -> Cooking: Shrimp 
 Rabbit Oven Mitts is left in the toolbelt -> again. Each round puts in what the bank has, so
 the mitts are always in use. Once the bank has none left, a round has nothing to do and the
 queue ends. Tick "or" and add "a toolbelt item runs out" for a potion to watch both.
+To take a potion or a tool out again, use an Unequip step (see UNEQUIP).
+
+
+UNEQUIP
+-------
+Choose "Unequip" right under "Equip" in the skill list, then what to take off. What you are
+wearing and what sits in a toolbelt now are at the top of the list; everything else follows,
+greyed out but still there to pick (a step before it may put it on).
+  - A toolbelt item (potion, oven mitts, utility, tool) comes out of its slot, all of it, and
+    goes back to the bank. This also works while the game is closed, like putting it in. It
+    is taken out of the toolbelt of the skill the step names, never out of another one.
+  - Gear comes off and goes back to the bank, a stack of arrows whole. Only while the game is
+    open, like putting it on.
+  - A combat loadout brings its own gear and toolbelt, and only the loadout in use is touched.
+    To take something out of another loadout, switch to it first (an Equip step can do that).
+  - Nothing to take off (not worn, or not in the toolbelt) simply ends the step, so a queue
+    that starts over can take the same thing off every round.
+  - If the bank has no room for it, it stays where it is, the step says "bank full" and the
+    queue goes on. Keep a free bank slot (or a placeholder) for it.
+  - It waits for the steps before it, like Equip, and "only if" works with it too.
+  - With "start over at the end" on, a round in which only Equip and Unequip steps did
+    something does not start over: the queue ends. Putting a potion in and taking it out
+    again would otherwise go on for ever once the work in between has nothing left to do.
+Example: Equip: Cooking potion -> Cooking: Shrimp for 30 minutes -> Unequip: Cooking potion.
+What is left of the potion goes back to the bank instead of being used by the next cooking.
 
 
 OPEN FROM THE BANK
@@ -455,10 +526,13 @@ ends, the queue comes back to the step after this one. This is how to make:
   - Queues used inside other queues: the same "Iron daggers" queue can be run from any number
     of queues, and a called queue can run another one (up to 5 deep). A queue cannot run
     itself, or a queue that is already waiting for it to come back.
-  - The called queue's own "start over" and its own stop work as usual: a queue that starts
-    over only comes back when its own stop is reached. Any called queue comes back when a
-    round of it does nothing at all, so it never goes round for nothing. The calling queue's
-    own stop is not looked at while the called queue runs.
+  - The called queue's own "start over" is not used while it is called: the calling step's
+    goal says how often it runs. Its own stop works as usual and sends it back. Any called
+    queue comes back when a round of it does no real work (nothing, or only Equip and Unequip
+    steps), so it never goes round for nothing. The calling queue's own stop is not looked at
+    while the called queue runs.
+  - "for this many minutes" counts the time the called queue really works, not the time it
+    waits (for the game to be open, a loadout or materials).
   - The list shows the called queue while it runs. A line above the list says which queue it
     runs for, which round it is in, and after which step that queue goes on. Changes made to the called queue meanwhile are not kept unless you
     save it. Loading another queue, "Remove all" or emptying the queue forgets where to come
@@ -657,13 +731,14 @@ Press "Saved queues" at the top of the window.
     "when a round is over", AQ4:...; with a step of three or four goals, AQ5:...; with a
     toolbelt item or "a toolbelt item runs out", AQ6:...; with an Agility technique as a level
     goal, AQ7:...; with a step's "only if", AQ8:...; with "below", "fewer than" or two items
-    compared in it, AQ9:...; with a bait for Fishing, AQ10:...; with an Open step, a "Run a
-    saved queue, then come back" step or plan steps that recheck their number, AQ11:...).
-    Paste it in a chat. A version older than 0.10 cannot read an AQ2 code, one older than 0.12
-    an AQ3 code, one older than 0.13 an AQ4 code, one older than 0.15 an AQ5 code, one older
-    than 0.17 an AQ6 code, one older than 0.18 an AQ7 code, one older than 0.19 an AQ8 code,
-    one older than 0.20 an AQ9 code, one older than 0.21 an AQ10 code and one older than 0.22
-    an AQ11 code: it
+    compared in it, AQ9:...; with a bait for Fishing, AQ10:...; with an Unequip step,
+    AQ11:...; with a loadout for each monster, AQ12:...; with an Open step, a "Run a saved
+    queue, then come back" step or plan steps that recheck their number, AQ13:...). Paste it
+    in a chat. A version older than 0.10 cannot read an AQ2 code, one older than 0.12 an AQ3
+    code, one older than 0.13 an AQ4 code, one older than 0.15 an AQ5 code, one older than
+    0.17 an AQ6 code, one older than 0.18 an AQ7 code, one older than 0.19 an AQ8 code, one
+    older than 0.20 an AQ9 code, one older than 0.21 an AQ10 code, one older than 0.22 an AQ11
+    code, one older than 0.23 an AQ12 code and one older than 0.24 an AQ13 code: it
     refuses it instead of running the queue without those parts. A code made by a newer version
     than yours says so: update the mod to read it.
   - To use somebody's code: paste it into the box and press Import, then Load it.
@@ -706,7 +781,8 @@ GOOD TO KNOW
     - Gear and food are still only changed while the game is open: an equip step waits for
       that, and the steps after it wait with it. Toolbelt items (since 0.17.0) and fishing
       bait (since 0.21.0) are the exceptions: an Equip step puts a potion or oven mitts in, or
-      changes the bait, while the game is closed too.
+      changes the bait, while the game is closed too, and an Unequip step (0.22.0) takes a
+      toolbelt item out then too.
     - If your character dies in a fight while the game is closed, the queue pauses, as it does
       while the game is open.
     - A paused fight (a boss that waits for you, or the game's pause button) stays paused
@@ -755,7 +831,7 @@ GOOD TO KNOW
 - A step that has not started yet shows in the State column what it would find now:
   "now 291 / 637", "nothing to do now: 1,541 / 335", or "would not be taken now: only if the
   bank holds fewer than 20 Penril Herb Seeds (now 25)".
-- "Equipped and toolbelt items count as in the bank" (a box in the queue window, on by
+- "Equipped and toolbelt items count as in the bank" (a box in the queue window, off by
   default): "until the bank holds", "only if the bank holds" and the queue's stop then also
   count what your character wears and what the toolbelts hold. A loop "get 5 Lockpicks only
   if the bank holds none, equip them, open a chest" then gets no more while the last ones are
@@ -788,9 +864,11 @@ Several steps at once, dragging, copy and paste, "Save selected", the skill pict
 left, the material warning and "then equip it" (0.21.0) were asked for by boboteatea on Nexus,
 Lizlet found the Astral ring that the queue should not have made, and MrTimcakes asked for the
 fishing bait. Thank you!
+The Unequip step (0.22.0) was asked for by rmobis on Nexus. Thank you!
+The loadout for each monster (0.23.0) was asked for on Nexus. Thank you!
 Running a saved queue and coming back, plans to a mastery task, "doubles don't count", materials
 that are rechecked when each step starts, the Open step and the planner's chests, survey finds, bait and
-"made with" (0.22.0) were asked for by Drakorex on Discord too.
+"made with" (0.24.0) were asked for by Drakorex on Discord too.
 
 
 UNINSTALL

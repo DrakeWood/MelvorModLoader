@@ -179,7 +179,7 @@ public static partial class Queue
     static List<Item> MakesOf(Step step) => s_makes.GetValueOrDefault(step.Entity + "|" + step.TargetId) ?? new List<Item>();
 
     /// <summary>
-    /// What the steps not done yet will still add to a mastery task (0.22.0): the actions (or, for a task that counts
+    /// What the steps not done yet will still add to a mastery task (0.24.0): the actions (or, for a task that counts
     /// items, the items) of each step whose recipe the task counts, where that can be told. A step that runs until
     /// this very task is complete is the plan's own and adds nothing here.
     /// </summary>
@@ -310,7 +310,7 @@ public static partial class Queue
         return null;
     }
 
-    /// <summary>", about 640 more" after a level goal (0.22.0, asked by Drakorex on Discord): the actions still to go.</summary>
+    /// <summary>", about 640 more" after a level goal (0.24.0, asked by Drakorex on Discord): the actions still to go.</summary>
     static string ActionsToLevel(Game game, Step step, IGoal g)
     {
         if (!Targets.OnMainThread) return "";
@@ -357,6 +357,8 @@ public static partial class Queue
         /// <summary>A skill's XP once the level steps before have run (26 to 28, then 28 to 30 starts at 28).</summary>
         public readonly Dictionary<string, double> XpThen = new();
         public bool Lost;
+        /// <summary>Only the bank counts, never what is worn or in a toolbelt (the planner: worn items are not ingredients).</summary>
+        public bool BankOnly;
     }
 
     /// <summary>
@@ -371,9 +373,9 @@ public static partial class Queue
         return f;
     }
 
-    /// <summary>What "the bank holds" by now in the forecast: its number, else what the bank holds (with what is worn, as goals read it).</summary>
+    /// <summary>What "the bank holds" by now in the forecast: its number, else what the bank holds (with what is worn, as goals read it, unless <see cref="Forecast.BankOnly"/>).</summary>
     static double Have(Game game, Forecast f, string id) =>
-        f.Stock.TryGetValue(id, out double n) ? n : ItemOf(game, id) is { } item ? Holds(game, item) : 0;
+        f.Stock.TryGetValue(id, out double n) ? n : ItemOf(game, id) is { } item ? f.BankOnly ? Bank(game)?.Inventory.GetQuantity(item) ?? 0 : Holds(game, item) : 0;
 
     static void Walk(Game game, Forecast f, IEnumerable<Step> steps, bool thisRound, bool warn, int depth)
     {
@@ -393,6 +395,7 @@ public static partial class Queue
                 continue;
             }
             if (step.IsEquip) { Equipped(game, f, step); continue; }
+            if (step.IsUnequip) { f.Unsure.Add(step.TargetId); continue; }   // (what comes back to the bank is not foreseen)
             if (step.IsCall) { Called(game, f, step, thisRound, warn, depth); continue; }
             if (step.IsInstant) continue;
             Worked(game, f, step, taken == null, warn);
@@ -416,7 +419,7 @@ public static partial class Queue
     static void Equipped(Game game, Forecast f, Step step)
     {
         if (step.IsFood || step.IsBait || step.TargetId.StartsWith(Step.LoadoutPrefix, StringComparison.Ordinal)) { f.Unsure.Add(step.TargetId); return; }
-        if (CountWorn) return;
+        if (CountWorn && !f.BankOnly) return;
         double have = Have(game, f, step.TargetId);
         f.Stock[step.TargetId] = step.Subject is "stack" or Step.ToolbeltStack ? Math.Min(have, Math.Max(0, step.Amount)) : Math.Max(0, have - 1);
     }
