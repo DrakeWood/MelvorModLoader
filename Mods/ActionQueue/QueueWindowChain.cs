@@ -191,7 +191,7 @@ public sealed partial class QueueWindow
             step.SubjectName = goal.SubjectName;
             steps.Add(step);
         }
-        foreach (Step s in steps) Queue.Add(s);
+        PutNew(steps);   // (at the end, or at the top with "Add at the top")
         Say(Lang.P("window.chain.added", steps.Count, "Chain added: {count} step, up to level {level}.", "Chain added: {count} steps, up to level {level}.", ("level", previous)));
     }
 }

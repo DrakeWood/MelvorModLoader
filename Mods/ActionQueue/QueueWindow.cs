@@ -2356,7 +2356,7 @@ public sealed partial class QueueWindow
         PlanResult plan = _plan;
         if (PlanAsQueue && _game != null)
         {
-            string? queueName = Planner.AddAsQueue(_game, plan, NewLane, _planSell.Visible && _planSell.ButtonPressed);
+            string? queueName = Planner.AddAsQueue(_game, plan, NewLane, _planSell.Visible && _planSell.ButtonPressed, put: made => PutNew(made));
             Say(queueName == null ? Lang.T("window.plan.queue_failed", "This plan could not be saved as a queue.")
                 : Lang.F("window.plan.queue_added", "Plan added: one step that runs the saved queue '{name}'.", ("name", queueName)));
             _planShown = "";
@@ -2365,7 +2365,7 @@ public sealed partial class QueueWindow
         }
         if (PlanBatches && _game != null && !(plan.UseUp && plan.Task == null && plan.Level == 0))
         {
-            string? batchName = Planner.AddInBatches(_game, plan, (int)_planBatchSize.Value, NewLane, _planSell.Visible && _planSell.ButtonPressed, PlanSkips);
+            string? batchName = Planner.AddInBatches(_game, plan, (int)_planBatchSize.Value, NewLane, _planSell.Visible && _planSell.ButtonPressed, PlanSkips, put: made => PutNew(made));
             Say(batchName == null ? Lang.T("window.plan.batch_failed", "A batch of this plan has nothing to make.")
                 : Lang.F("window.plan.batches_added", "Plan added: one step that runs the saved queue '{name}' until done.", ("name", batchName)));
             _planShown = "";

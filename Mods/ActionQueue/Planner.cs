@@ -1300,7 +1300,7 @@ public static class Planner
     /// the Sacrificial Anvil or Astral Offerings, which stay in the batch) comes after the whole run.
     /// Returns the saved queue's name, or null with the reason in <paramref name="why"/>.
     /// </summary>
-    public static string? AddInBatches(Game game, PlanResult plan, int batch, int lane = 1, bool sell = false, bool skipWhenEnough = false)
+    public static string? AddInBatches(Game game, PlanResult plan, int batch, int lane = 1, bool sell = false, bool skipWhenEnough = false, Action<List<Step>>? put = null)
     {
         // (a batch is never bigger than the whole plan: "make 10 in batches of 50" is one batch of 10)
         long whole = plan.Task != null || plan.Level > 0 ? plan.Times : plan.Unlock != null ? plan.Asked : plan.Own - plan.StockBefore;
@@ -1345,7 +1345,7 @@ public static class Planner
             },
         };
         if (sale != null) steps.Add(SellStep(plan.Item, plan.More || plan.Task != null || plan.Level > 0 ? plan.StockBefore : 0, lane));
-        Queue.AddRange(steps);
+        if (put != null) put(steps); else Queue.AddRange(steps);   // (the window puts them at the top with "Add at the top")
         return name;
     }
 
@@ -1356,7 +1356,7 @@ public static class Planner
     /// it once and comes back, only if the bank holds fewer than the plan's number ("Own in total"): with enough, none
     /// of it starts. Returns the saved queue's name, or null.
     /// </summary>
-    public static string? AddAsQueue(Game game, PlanResult plan, int lane = 1, bool sell = false)
+    public static string? AddAsQueue(Game game, PlanResult plan, int lane = 1, bool sell = false, Action<List<Step>>? put = null)
     {
         List<Step> inner = StepsFor(plan, 1, sell, false, follow: true);
         if (inner.Count == 0) return null;
@@ -1365,14 +1365,15 @@ public static class Planner
         string unique = name;
         for (int n = 2; Queue.GetPreset(unique) != null; n++) unique = Share.Numbered(name, n);
         if (!Queue.SavePlanQueue(unique, inner)) return null;
-        Queue.AddRange(new[]
+        var call = new List<Step>
         {
             new Step
             {
                 Entity = Step.CallEntity, TargetId = unique, Name = $"Run saved queue: {unique}", Lane = lane, Until = Until.Stops,
                 If = !plan.More && plan.Task == null && plan.Level == 0 && !plan.UseUp && plan.Own >= 1 ? SkipCondition(plan) : null,
             },
-        });
+        };
+        if (put != null) put(call); else Queue.AddRange(call);
         return unique;
     }
 
