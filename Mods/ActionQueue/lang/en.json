@@ -1061,7 +1061,7 @@
     "queue.done_already_bait_bank": "{skill} = skill; {name} = name; {have} = have",
     "queue.done_already_eats_bank": "{skill} = skill; {name} = name; {have} = have",
     "queue.done_already_equipped": "{item} = item.DisplayName.GetPluralText(1)",
-    "queue.done_already_have_currency": "{owned} = Money(game, already); {currency} = already.SubjectName",
+    "queue.done_already_have_currency": "{owned} = Wallet(game, already); {currency} = already.SubjectName",
     "queue.done_already_level_nothing_do": "{subjectName} = Techniques.NameFor(already.Subject, already.SubjectName); {level} = Level(game, already)",
     "queue.done_already_only_left_nothing": "{owned} = Owned(game, already); {subjectName} = already.SubjectName",
     "queue.done_already_toolbelt": "{item} = item.DisplayName.GetPluralText(1); {skill} = skill",

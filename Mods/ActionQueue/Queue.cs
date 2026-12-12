@@ -177,6 +177,9 @@ public sealed class Step : IGoal
         SetOthers((More == null ? new[] { Or } : More.Prepend(Or))!);
         If = Queue.CleanIf(If);
         Loadouts = Queue.CleanLoadouts(Loadouts);
+        // (a damaged plan, from a hand-edited file: dropped, the step keeps the number it has)
+        if (Plan != null && (Plan.Item == "" || double.IsNaN(Plan.Own) || double.IsInfinity(Plan.Own) || Plan.Own < 0)) Plan = null;
+        else if (Plan?.Level is { } level) Plan.Level = Math.Clamp(level, 1, Queue.MaxStopLevel);
     }
 
     /// <summary>Puts the goals after the step's own in place (the first in Or, the rest in More), no more than fit.</summary>
@@ -1215,7 +1218,7 @@ public static partial class Queue
         catch { return ""; }
     }
 
-    static string Signature(bool lanes = true) => string.Join("\n", Steps.Select(s => $"{s.Entity}|{s.TargetId}|{s.Extra}|{s.Until}|{(s.Plan != null ? "plan " + s.Plan.Item + " " + s.Plan.Own + " " + s.Plan.Task : s.Amount)}|{s.Subject}"
+    static string Signature(bool lanes = true) => string.Join("\n", Steps.Select(s => $"{s.Entity}|{s.TargetId}|{s.Extra}|{s.Until}|{(s.Plan != null ? "plan " + s.Plan.Item + " " + s.Plan.Own + " " + s.Plan.Task + " " + s.Plan.Level + " " + s.Plan.Skill + " " + s.Plan.More + " " + s.Plan.Via : s.Amount)}|{s.Subject}"
         + (s.Or == null ? "" : $"|or {s.Or.Until}|{s.Or.Amount}|{s.Or.Subject}")
         + (s.More == null ? "" : string.Concat(s.More.Select(g => $"|or {g.Until}|{g.Amount}|{g.Subject}")))
         + (s.If == null ? "" : $"|if {s.If.Until}|{s.If.Amount}|{s.If.Subject}" + (s.If.Than != null ? $"|{s.If.Than}" : ""))
@@ -1858,7 +1861,7 @@ public static partial class Queue
         if (!s_presets.TryGetValue(name, out Preset? preset)) { message = Lang.T("queue.saved_queue_no_longer_exists", "That saved queue no longer exists."); return false; }
         bool wasRunning = Running;
         bool kept = false;
-        if (!byQueue) s_calls.Clear();   // loaded by the player: no queue waits for this one to come back
+        if (!byQueue) { KeepCaller(); s_calls.Clear(); }   // loaded by the player: no queue waits for this one to come back
         if (!called && Steps.Count > 0 && (Name == "" || Modified) && !string.Equals(name, AutoName, StringComparison.OrdinalIgnoreCase))
         {
             s_presets[AutoName] = Current();
@@ -2073,12 +2076,22 @@ public static partial class Queue
         RaiseChanged();
     }
 
+    /// <summary>
+    /// A queue that waited for a called one and is let go (stopped, or another queue loaded): when it was never saved under
+    /// a name, its steps are kept as "Unsaved queue (auto)", as for any queue the player leaves.
+    /// </summary>
+    static void KeepCaller()
+    {
+        if (s_calls.Count == 0 || s_calls[0] is not { Name: "", Steps.Count: > 0 } caller) return;
+        s_presets[AutoName] = new Preset { Steps = caller.Steps.Select(Copy).ToList(), Repeat = caller.Repeat, OnceLanes = caller.OnceLanes.ToList(), StopWhen = caller.StopWhen?.Copy(), StopAtEnd = caller.StopAtEnd };
+    }
+
     static void Finish(string why)
     {
         if (Running) Trace($"ended: {why}");
         // (stopped for good: nothing goes back to a queue that waited for a called one; written at once, so a reload
         // does not bring the old stack back)
-        if (s_calls.Count > 0) { s_calls.Clear(); Save(); }
+        if (s_calls.Count > 0) { KeepCaller(); s_calls.Clear(); Save(); }
         StopIdle();   // emptied or cut short: the idle action the queue started goes with it (a real finish lets go of it first)
         IdleSays("");
         Running = false;
