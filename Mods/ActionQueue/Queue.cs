@@ -856,7 +856,7 @@ public static partial class Queue
         Until.ItemLeft => Owned(game, g) <= g.Amount,
         Until.Level => LevelReached(game, g),
         Until.Mastery => Mastery.Find(g.Subject) is { Done: true },
-        Until.Currency => CurrencyOf(game, g.Subject) != null && Money(game, g) >= g.Amount,
+        Until.Currency => CurrencyOf(game, g.Subject) != null && Wallet(game, g) >= g.Amount,
         _ => false,
     };
 
@@ -2722,7 +2722,7 @@ public static partial class Queue
         : ItemOf(game, g.Subject) == null || IfIsRelative(g.Until) && ItemOf(game, g.Than ?? "") == null;
 
     /// <summary>What an "only if" reads now: the level (the real one: a technique's cap does not count), the wallet's amount or the bank's count.</summary>
-    static long IfNow(Game game, Goal g) => IfIsLevel(g.Until) ? Level(game, g) : g.Until == Until.Currency ? Money(game, g) : Owned(game, g);
+    static long IfNow(Game game, Goal g) => IfIsLevel(g.Until) ? Level(game, g) : g.Until == Until.Currency ? Wallet(game, g) : Owned(game, g);
 
     /// <summary>What it is compared with: the second item's count in the bank (two items compared), or the number.</summary>
     static long IfOther(Game game, Goal g) => IfIsRelative(g.Until)
@@ -2842,7 +2842,7 @@ public static partial class Queue
                     ? Lang.F("queue.done_no_left_bank_food", "done: no {food} left in the bank (its food), nothing to do", ("food", food.DisplayName.GetPluralText(2)))
                     : Lang.T("queue.done_no_food_selected_nothing", "done: no food is selected for it, nothing to do"),
                 Until.ToolRunsOut => Lang.F("queue.done_none_toolbelt_nothing", "done: no {item} is in the toolbelt, nothing to do", ("item", already.SubjectName)),
-                Until.Currency => Lang.F("queue.done_already_have_currency", "done: you already have {owned:N0} {currency}, nothing to do", ("owned", Money(game, already)), ("currency", already.SubjectName)),
+                Until.Currency => Lang.F("queue.done_already_have_currency", "done: you already have {owned:N0} {currency}, nothing to do", ("owned", Wallet(game, already)), ("currency", already.SubjectName)),
                 _ => Lang.F("queue.done_already_level_nothing_do", "done: {subjectName} is already level {level}, nothing to do", ("subjectName", Techniques.NameFor(already.Subject, already.SubjectName)), ("level", Level(game, already))),
             });
             return;
@@ -3848,7 +3848,7 @@ public static partial class Queue
     }
 
     /// <summary>How much of a goal's currency the wallet holds.</summary>
-    static long Money(Game game, IGoal g) =>
+    static long Wallet(Game game, IGoal g) =>
         CurrencyOf(game, g.Subject) is { } currency ? Bank(game)?.Wallet.GetQuantity(currency) ?? 0 : 0;
 
     /// <summary>For the window: the game's currencies (id and name), gold first.</summary>
@@ -4088,7 +4088,7 @@ public static partial class Queue
         Until.Mastery => Mastery.Find(g.Subject) is { Done: true },
         Until.FoodRunsOut => FoodLeft(game, step) == 0,   // (a skill with no food slot never runs out)
         Until.ToolRunsOut => ToolLeft(game, step, g) == 0,   // (nor does an item no toolbelt takes)
-        Until.Currency => CurrencyOf(game, g.Subject) != null && Money(game, g) >= g.Amount,
+        Until.Currency => CurrencyOf(game, g.Subject) != null && Wallet(game, g) >= g.Amount,
         _ => false,
     };
 
@@ -4138,7 +4138,7 @@ public static partial class Queue
         Until.Mastery => Mastery.Find(g.Subject) is { } task ? Lang.F("queue.mastery_task", "mastery task {progressText}", ("progressText", Mastery.ProgressText(task))) : Lang.T("queue.mastery_task_not_game", "mastery task not in this game"),
         Until.FoodRunsOut => FoodText(game, step),
         Until.ToolRunsOut => ToolText(game, step, g),
-        Until.Currency => CurrencyOf(game, g.Subject) == null ? Lang.T("queue.currency_not_game", "currency not in this game") : $"{Money(game, g):N0} / {g.Amount:N0} {g.SubjectName}",
+        Until.Currency => CurrencyOf(game, g.Subject) == null ? Lang.T("queue.currency_not_game", "currency not in this game") : $"{Wallet(game, g):N0} / {g.Amount:N0} {g.SubjectName}",
         _ => Clock(step.Seconds),
     };
 
