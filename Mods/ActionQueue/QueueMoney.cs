@@ -26,7 +26,9 @@ public static partial class Queue
             // (the same count as the time left and the forecast; the anvil's way of making gives none of the product, and a hunt's
             // catch is luck: no gold is told for those)
             if (!string.IsNullOrEmpty(step.Mode) || step.Entity == HuntingId) return null;
-            double? actions = ActionsFor(game, step, step, m, rest);
+            // (a level or a task goal is not told: its rest is not in actions, and the forecast has its own way for the XP)
+            double? actions = step.Until == Until.Minutes ? (m.Seconds > 0 ? rest / m.Seconds : null)
+                : step.Until is Until.Item or Until.Made or Until.Times or Until.Spent ? ActionsFor(game, step, step, m, rest) : null;
             return actions is { } n ? n * g.Net : null;
         }
         catch (Exception) { return null; }
