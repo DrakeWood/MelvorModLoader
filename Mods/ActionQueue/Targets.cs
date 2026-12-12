@@ -809,10 +809,6 @@ public static class Targets
         _ => null,
     };
 
-    static ConditionGroup? RecipeNeeds<TRecipe, TActive>(CraftingActionComponent<TRecipe, TActive> c, string id)
-        where TRecipe : class, ICraftingRecipe, INamespacedDataClass<TRecipe> where TActive : class, IActiveCraftingRecipe =>
-        c.ActiveRecipes.Keys.FirstOrDefault(r => r.Id == id)?.Requirements;
-
     /// <summary>
     /// Requirement lists and display lists in the order the player meets them: the first unmet requirement is named in
     /// the game's words ("needs Crafting Level 47", "needs ... Astrology ..."); a display list not met is "the game does not
