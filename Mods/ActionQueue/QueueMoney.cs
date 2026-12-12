@@ -23,14 +23,10 @@ public static partial class Queue
             Maker? m = MakerFor(game, step);
             if (m == null || m.PerAction <= 0) return null;
             if (!Money.Read(game).Groups.TryGetValue(Money.Key(m.Entity.Id, m.Target.Id), out Money.Group? g)) return null;
-            double? actions = step.Until switch
-            {
-                Until.Item or Until.Made => m.Product.Id == step.Subject ? rest / m.PerAction : null,
-                Until.Times => m.Costs.Count > 0 || step.Entity == FishingId ? rest : null,
-                Until.Spent => m.Costs.Where(c => c.Item.Id == step.Subject).Sum(c => c.Quantity) is > 0 and var each ? rest / (each * (1 - m.Preservation)) : null,
-                Until.Minutes => m.Seconds > 0 ? rest / m.Seconds : null,
-                _ => null,
-            };
+            // (the same count as the time left and the forecast; the anvil's way of making gives none of the product, and a hunt's
+            // catch is luck: no gold is told for those)
+            if (!string.IsNullOrEmpty(step.Mode) || step.Entity == HuntingId) return null;
+            double? actions = ActionsFor(game, step, step, m, rest);
             return actions is { } n ? n * g.Net : null;
         }
         catch (Exception) { return null; }

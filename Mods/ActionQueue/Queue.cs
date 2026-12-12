@@ -1597,7 +1597,7 @@ public static partial class Queue
     }
 
     /// <summary>How many of an item the character wears and the toolbelts hold.</summary>
-    static int Worn(Game game, Item item)
+    internal static int Worn(Game game, Item item)
     {
         int n = 0;
         try { foreach (ToolbeltEquippingComponent t in Toolbelts(game)) n += Math.Max(0, t.Toolbelt.GetEquippedQuantity(item)); } catch (Exception) { }

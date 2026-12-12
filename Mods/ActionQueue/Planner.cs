@@ -964,9 +964,12 @@ public static class Planner
             return open[i] = m == null || ChainOpen(m);
         }
         bool ChainOpen(Maker m) => Problem(m, problems) == "" && m.Costs.All(c => ItemOpen(c.Item));
-        long Stock(Item i) => everything ? 0 : stock.TryGetValue(i, out long n) ? n : Bank(game)?.Inventory.GetQuantity(i) ?? 0;
+        // (with "Equipped and toolbelt items count as in the bank" the plan's own item counts what is worn too, as its goal does;
+        // materials stay bank only: a worn item is not an ingredient)
+        long Worn(Item i) => i == item && Queue.CountWorn ? Queue.Worn(game, i) : 0;
+        long Stock(Item i) => everything ? 0 : (stock.TryGetValue(i, out long n) ? n : Bank(game)?.Inventory.GetQuantity(i) ?? 0) + Worn(i);
 
-        result.StockBefore = everything ? Bank(game)?.Inventory.GetQuantity(item) ?? 0 : Stock(item);
+        result.StockBefore = everything ? (Bank(game)?.Inventory.GetQuantity(item) ?? 0) + Worn(item) : Stock(item);
         // Burning it (0.24.0, asked by Drakorex on Discord): a skill level or a mastery task that Firemaking gives by
         // burning the item (Teak Logs to Firemaking 45, "Burn 500 Teak Logs") is planned as using the item up, the
         // logs got first. Taken when "made with" picks the fire, or when the way the item is made gives no XP / does
