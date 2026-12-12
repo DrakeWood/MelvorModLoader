@@ -15,13 +15,14 @@ GEREKSINIM (Requirements):
 Melvor Mod Loader (link the loader's mod page)
 
 YUKLENECEK DOSYALAR (MelvorModLoader_src klasorunden):
-MAIN FILE:  dist\ActionQueue-0.23.0.zip   (name: Action Queue, version 0.23.0)  -  0.22.0 dosyasini Archived yap
+MAIN FILE:  dist\ActionQueue-0.25.1.zip   (name: Action Queue, version 0.25.1)  -  0.25.0 dosyasini Archived yap
 
 YUKLENECEK GORUNTULER (MelvorModLoader_src klasorunden):
 Dev\shots\sira-2-pencere.png (main image), sira-5-yan-yana.png, sira-3-plan.png, sira-4-kayitli.png, sira-1-ekran-seridi.png
 
 DEGISIKLIK LISTESI (Changelogs sekmesi):
-0.24.0
+0.26.0
+- Merged with 0.25.1 (currencies, a hunt's own trap and bait, "Add at the top")
 Queue
 - New: "Run a saved queue, then come back". The saved queue runs, and when it ends the queue goes on with the step after this one. Its goal says how often: once, a number of times, for some minutes, or until the bank holds a number of an item or a skill reaches a level. With "only if", a whole group of steps is skipped together. A called queue can run another one, up to 5 deep. Its own "start over" is not used while it is called, and a round with only Equip and Unequip steps does not run it again. While it runs, a line above the list says which queue it runs for and where that one goes on (asked by Drakorex on Discord, thank you!)
 - New: "Open from the bank". It opens chests, bags and other openable items, for example the Small Survey Findings a bird hunt brings back for their seeds (asked by Drakorex on Discord, thank you!)
@@ -54,7 +55,31 @@ Planner: more sources
 - "Done this many times" on a hunt counts catches, not trap tries; a plan by times plans the tries those catches take
 - The planner knows Agility obstacle rewards (as the game hands them out: the commonest of an obstacle's rewards, lost when an obstacle before it fails) and fishing specials exactly as the game rolls them (rarest first, then maybe a second)
 - Rare drops (a 0.1% chest and the like) are planned with enough tries
-- Share codes with the new steps start with AQ13: (older versions refuse them)
+- Share codes with the new steps start with AQ13: (older versions refuse them); with a currency or a hunt's own trap or bait as well, AQ16:
+
+0.25.1
+- Fixed: with Multitask and no free slot, a step that started restarted your own actions from the beginning (a fight went back to a new monster). Now it stops only your oldest one and the others go on untouched. Goes with Multitask 0.8.0
+
+0.25.0
+- New: "Add at the top", top right in the row with "Saved queues". Ticked, a new step goes to the top of the list (in lanes, of its lane) instead of the end, and the button reads "Add step at the top". Each one you add goes above the last. A plan goes there as one block in its own order and counts only what runs now, not the steps below it. "then equip it" keeps the Equip step right after its step. The box is remembered for each character. The game's "+ Queue" button still adds at the end (asked by TiberXtreme on Nexus, thank you!)
+- New: "Move to top" in a step's right-click menu. The selected steps go first in their lane, in their order
+- A sale, an equip or "go to a saved queue" put above a running step now waits until that step is over. Before, it happened at once, in the middle of it. In lanes a step put above the running one also waits now; before, the lane could run both at the same time
+- Fixed: a step moved above a running recipe that then ran out of materials could leave the queue waiting for ever, each step waiting for the other
+- The material warning now counts a running step first, also when a step was put above it
+
+0.24.2
+- Fixed: Woodcutting's mastery tasks showed "This is a custom description for a custom task" in the task list and the step. That line is a placeholder in the game's data that the game's own Mastery Guild never shows. Now every task reads as it does there ("Cut 2,000 Yew Tree"), also in steps, saved queues and share codes you already made (reported by Clam on Discord, thank you!)
+
+0.24.1
+- Fixed: a game build that differs from the one this version was made for (an older one, for example) could stop the lock check of every skill with "Method not found", so no step could start. Now only the check that differs is left out (or the simpler check of 0.20 is used), and MelvorModLoader.log says which (found through Multitask, reported by Bleiu on Nexus, thank you!)
+
+0.24.0
+- New: "I have this much currency" as a step's goal, an "or" goal, an "only if" ("the wallet holds at least") and in "Stop the whole queue when". It works for every currency in the wallet (gold, Slayer Coins, Prayer Points) and reads the wallet itself, so sales and what you had before count too
+- New: a hunt step can pick its own trap ("Trap as set", one trap, or "No trap" where the game allows it) and bait ("Bait as set", on or off). The queue sets them on the Hunting page as the step starts, and they show in the step's name
+- A trap or bait the step picked that runs out ends the step ("done: out of ..."), or the step waits when an earlier step makes more. Changing them on the Hunting page while the step runs pauses the queue
+- Share codes with a currency start with AQ14:, with a hunt's own trap or bait with AQ15: (older versions refuse them)
+- Fixed: picking Level as a goal after a big number now gives 99 instead of 999
+- Both new features were made by Pdiddy973 on GitHub. Thank you!
 
 0.23.0
 - New: "switch loadout for each monster" on slayer and dungeon steps. Pick a loadout for melee, ranged and magic monsters, and up to three single monsters with a loadout of their own (or "(keep)" for no switch). The queue switches each time a different monster appears, while it spawns, so no attack is cut short. On a slayer step a new task's loadout goes on the same way, as its first monster spawns (asked on Nexus, thank you!)
@@ -258,7 +283,13 @@ Not a cheat: it only presses the buttons you would press, at the moment you woul
 [center][b][url=https://discord.gg/q6aexZZSAf]Join Discord for updates, support and feedback[/url]  |  [url=https://falorfrozen-cmd.github.io/MelvorModLoader/]Wiki and guides[/url]  |  [url=https://github.com/falorfrozen-cmd/MelvorModLoader]Source on GitHub[/url]  |  [url=https://www.patreon.com/cw/ModPact]Support on Patreon[/url][/b][/center]
 
 [size=5][b]Start here[/b][/size]
-This is Action Queue [b]0.23.0[/b], tested on game version [b]0.11.8[/b] (the update of 2 December 2026) with Melvor Mod Loader 0.3.0. Open a character and press [b]F6[/b] (or use the [b]Mods[/b] button in the top bar, where the key can be changed). Drag the window by its title bar to put it where you like; a double-click there centres it again. Its right edge and bottom-right corner make it bigger.
+This is Action Queue [b]0.25.1[/b], tested on game version [b]0.11.8[/b] (the update of 2 December 2026) with Melvor Mod Loader 0.3.1. Open a character and press [b]F6[/b] (or use the [b]Mods[/b] button in the top bar, where the key can be changed). Drag the window by its title bar to put it where you like; a double-click there centres it again. Its right edge and bottom-right corner make it bigger.
+
+[size=5][b]New in 0.25: add at the top[/b][/size]
+Tick [b]Add at the top[/b] (top right, in the row with "Saved queues") and every new step goes first instead of last: the button then reads [b]Add step at the top[/b]. Each one you add goes above the last, so the newest comes first. In lanes it goes to the top of its own lane. A plan from "Plan an item" goes there as one block in its own order, and it counts only what runs now, not the steps it will run before. A running step is never interrupted: the new step starts as soon as there is room. To bring steps that are already in the list up, select them and right-click: [b]Move to top[/b]. Asked for by TiberXtreme: thank you!
+
+[size=5][b]New in 0.24: gold as a goal, a hunt's own trap and bait[/b][/size]
+Pick [b]I have this much currency[/b] as a step's goal: "Thieving until I have 10,000,000 gold" or "slayer tasks until I have 50,000 Slayer Coins". Every currency in the wallet works, and it also works as an "or" goal, as [b]only if[/b] ("only if the wallet holds 1,000,000+ gold") and in [b]Stop the whole queue when[/b]. A hunt step now has a trap list and a bait list next to the animal, so one step can hunt Wild Chickens with Dragonrune Snares and Seed Bait and the next one another animal with a different trap and no bait. The queue sets them on the Hunting page as each step starts. When a trap or bait the step picked runs out, the step ends, or it waits if an earlier step is making more. Both were made by [b]Pdiddy973[/b] on GitHub: thank you!
 
 [size=5][b]New in 0.23: a loadout for each monster[/b][/size]
 Choose a slayer master's tasks or a dungeon and tick [b]switch loadout for each monster[/b]. Pick one of the game's loadouts for melee, ranged and magic monsters, and add up to three single monsters with a loadout of their own (a boss, say). The queue switches as each different monster spawns, before the fight starts. On a slayer step a new task's loadout goes on the same way, as its first monster spawns. A loadout you pick by hand stays until a different monster comes. The State column shows the loadout in use: "running 12 / 50 (in 'Magic' for Golbin)". Gear is only changed while the game is open: while you are away, a monster that needs another loadout makes the step wait for you instead of fighting in the wrong gear. Asked for on Nexus: thank you!
@@ -345,7 +376,7 @@ A step can now also wait for a Mastery Guild task: fish at Deep Blue until "Catc
 [size=5][b]New: use the game's own buttons[/b][/size]
 On the Smithing, Crafting, Fletching, Runecrafting, Beastcrafting, Cooking and Herblore pages:
 [list]
-[*][b]+ Queue[/b] (next to the game's Create button): the selected recipe goes to the end of the queue, with the stop option you chose on the page (Recipe Creations, Products Owned, Products Gained, Ingredients Spent, Ingredients Remaining, Reach Level). It works even while you lack the materials.
+[*][b]+ Queue[/b] (next to the game's Create button): the selected recipe goes to the end of the queue (also with "Add at the top" ticked), with the stop option you chose on the page (Recipe Creations, Products Owned, Products Gained, Ingredients Spent, Ingredients Remaining, Reach Level). It works even while you lack the materials.
 [*][b]Create itself can do it:[/b] switch on "The game's Create button adds to the queue" in the queue window and Create reads [b]Add to queue[/b]. With nothing left in the queue it starts the recipe through the queue, so the next one lines up behind it.
 [*][b]Stop moves on:[/b] the game's Stop button on a running step ("Stop Cutting", "Stop", "Run"...) takes that step out of the queue and the next one starts. A saved queue keeps it.
 [*][b]Reorder any time:[/b] move steps up and down while the queue runs. The running step is not interrupted; the new order decides what comes next.
@@ -374,8 +405,8 @@ Press [b]Plan an item[/b], choose [b]Make[/b] (this many more) or [b]Own in tota
 [*][b]It follows the recipes for you:[/b] armour needs bars, bars need ores. Every amount is worked out with your character's current bonuses.
 [*][b]It counts your bank:[/b] what you already own is taken off.
 [*][b]It tells you how long:[/b] each step shows the time it takes at normal game speed. In testing the forecast was within a few percent for most skills.
-[*][b]One click adds it:[/b] the steps go to the end of the queue as ordinary steps. Reorder them, remove them, mix them with your own.
-[*][b]Plans stack:[/b] add a second and a third plan. A later plan knows what the earlier ones will make and use up, so two plans never count on the same ore.
+[*][b]One click adds it:[/b] the steps go to the end of the queue (or the top, with "Add at the top") as ordinary steps. Reorder them, remove them, mix them with your own.
+[*][b]Plans stack:[/b] add a second and a third plan. A later plan knows what the earlier ones will make and use up, so two plans never count on the same ore. (With "Add at the top" a plan goes before the others, so it counts only what runs now.)
 [*][b]It is honest about gaps:[/b] a plan never contains a step you cannot do yet. Materials whose recipe is still locked, and items no skill makes (monster drops, shop items), are listed for you to bring, with the reason.
 [/list]
 Plans cover Woodcutting, Mining, Fishing, Hunting, Smithing, Cooking, Crafting, Runecrafting, Fletching, Beastcrafting, Herblore and Firemaking: more than 1,000 items.
@@ -422,7 +453,7 @@ On its own the queue does one step after another. Add the [url=https://www.nexus
 [*][b]Out of ammo ends the fight.[/b] When your bow has no arrows left (or your spell no runes), the fight step ends and the queue moves on, instead of standing in the fight while the monster hits you.
 [*][b]Death pauses it.[/b] If your character dies the queue stops and does not walk back into the fight, even with "start over" switched on.
 [*][b]Runs while the game is closed too.[/b] During offline progress the queue moves on to its next steps, fights included. After a restart it carries on where it was.
-[*]Hunting uses the trap chosen on the Hunting page, or a trap from your bank when none is chosen. Agility needs a path chosen on the skill's own page first.
+[*]Hunting uses the trap and bait the step picked, or else the ones chosen on the Hunting page (a trap from your bank when none is chosen). Agility needs a path chosen on the skill's own page first.
 [/list]
 
 [size=5][b]Install[/b][/size]

@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using GamesByMalcs.Melvor2;
 using GamesByMalcs.Melvor2.Components.Actions;
+using GamesByMalcs.Melvor2.Data.Currencies;
 using GamesByMalcs.Melvor2.Data.Items;
 using GamesByMalcs.Melvor2.Entities;
 using GamesByMalcs.Melvor2.Entities.Bank;
@@ -31,7 +32,9 @@ public enum Until { Stops, Item, Level, Minutes, ItemLeft, Made, Times, Spent, N
     // 0.20.0: kinds of a step's "only if", never a goal: a skill below a level, the bank holding fewer than N, fewer of
     // one item than of another (Goal.Than), at least as many of one as of another. An older version drops them when it
     // reads them (its CleanIf keeps only Level and Item), so the step is then always taken, never the other way round.
-    LevelBelow, ItemBelow, ItemFewer, ItemAsMany }   // new kinds go at the end: saved queues store the number
+    LevelBelow, ItemBelow, ItemFewer, ItemAsMany,
+    // A currency (gold, Slayer Coins, Prayer Points): a goal, an "only if" and the queue's stop.
+    Currency }   // new kinds go at the end: saved queues store the number
 
 /// <summary>
 /// One goal of a step and what it counts from. A step is a goal itself; <see cref="Step.Or"/> is its second one.
@@ -98,14 +101,27 @@ public sealed class Step : IGoal
     public string Name { get; set; } = "";        // "Woodcutting: Oak Tree"
     public Until Until { get; set; }
     public double Amount { get; set; }
-    public string Subject { get; set; } = "";     // item id (Until.Item), skill name (Until.Level) or mastery task id (Until.Mastery)
+    public string Subject { get; set; } = "";     // item id (Until.Item), skill name (Until.Level), mastery task id (Until.Mastery) or currency id (Until.Currency)
     public string SubjectName { get; set; } = "";
     /// <summary>The lane (1..MaxLanes): with steps in more than one lane, every lane does its own steps in order, side by side.</summary>
     public int Lane { get; set; } = 1;
     /// <summary>A recipe's other way of making for this step (Smithing's Sacrificial Anvil): its id to switch it on
-    /// when the step starts, "" to switch it off, null (older steps) to leave the game's switch as it is.</summary>
+    /// when the step starts, "" to switch it off, null (older steps) to leave the game's switch as it is.
+    /// For a hunt the same field holds its trap: an item id to use only that trap, "" to hunt without one, null to
+    /// leave it to the game (and to a trap the bank holds).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Mode { get; set; }
+
+    /// <summary>A hunt's bait: true to use the animal's bait (the step is over when there is none), false not to,
+    /// null (older steps) to leave the game's box as it is.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Bait { get; set; }
+
+    /// <summary>What the step does, with a hunt's own trap and bait (only a hunt reads them).</summary>
+    [JsonIgnore] public Target Target => new(TargetId, Name, Extra) { Trap = Entity == HuntingId ? Mode : null, Bait = Bait };
+
+    /// <summary>The Hunting skill's id: only its steps read <see cref="Mode"/> as a trap.</summary>
+    public const string HuntingId = "MelvorBase:Hunting";
 
     /// <summary>A second goal: the step is also over when this one is reached (null: only the goal above).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -324,6 +340,7 @@ public sealed class Step : IGoal
         Until.Mastery => Lang.F("goal.mastery", "until the mastery task \"{task}\" is complete", ("task", Mastery.NameOf(subject, subjectName))),
         Until.FoodRunsOut => Lang.T("goal.food_runs_out", "until the food runs out"),
         Until.ToolRunsOut => Lang.F("goal.tool_runs_out", "until no {item} is left in the toolbelt", ("item", subjectName)),
+        Until.Currency => Lang.F("goal.currency", "until you have {amount:N0} {currency}", ("amount", amount), ("currency", subjectName)),
         _ => Lang.T("goal.stops_by_itself", "until it stops by itself"),
     };
 
@@ -434,6 +451,9 @@ public static partial class Queue
         public bool GameCreate { get; set; }
         /// <summary>"In the bank" also counts what is equipped and in the toolbelts (0.24.0).</summary>
         public bool CountWorn { get; set; }
+        /// <summary>0.25.0+: the window puts new steps at the top of the list (of their lane) instead of at the end.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool AddTop { get; set; }
         /// <summary>Where the queue stood when the game last saved (null: nothing to carry on).</summary>
         public Snapshot? Run { get; set; }
         /// <summary>0.24.0+: the queues a "run a saved queue, then come back" step came from, the last one first to go back to.</summary>
@@ -690,8 +710,12 @@ public static partial class Queue
     /// and the lanes run side by side. With every step in lane 1 the queue works as it always did.
     /// </summary>
     public static bool LaneMode => Steps.Any(s => LaneOf(s) > 1);
-    /// <summary>The step a lane is at: its first one that is not over.</summary>
-    static Step? Head(int lane) => Steps.FirstOrDefault(s => LaneOf(s) == lane && s.Run != RunState.Done);
+    /// <summary>
+    /// The step a lane is at: the one that runs, else its first step that is not over. (0.25.0, Gemini: a step put above
+    /// the running one, by "Add at the top" or a move, waits for it; before, the lane could run both at once.)
+    /// </summary>
+    public static Step? Head(int lane) => Steps.FirstOrDefault(s => LaneOf(s) == lane && s.Run == RunState.Running)
+                                          ?? Steps.FirstOrDefault(s => LaneOf(s) == lane && s.Run != RunState.Done);
     /// <summary>Lanes that started something in this round (with "start over", a lane that did nothing does not go round again).</summary>
     static readonly HashSet<int> s_laneRan = new();
 
@@ -719,7 +743,7 @@ public static partial class Queue
     public static string Then { get; private set; } = "";
 
     /// <summary>The kinds of goal the queue's own stop can be.</summary>
-    public static bool StopKind(Until until) => until is Until.Item or Until.Level or Until.ItemLeft or Until.Mastery;
+    public static bool StopKind(Until until) => until is Until.Item or Until.Level or Until.ItemLeft or Until.Mastery or Until.Currency;
 
     /// <summary>The highest level the queue's stop can wait for (the window's number box goes up to it too).</summary>
     public const int MaxStopLevel = 200;
@@ -744,13 +768,16 @@ public static partial class Queue
         if (IfIsRelative(goal.Until))
             return string.IsNullOrWhiteSpace(goal.Than) || goal.Than == goal.Subject ? null
                 : new Goal { Until = goal.Until, Amount = 0, Subject = goal.Subject, SubjectName = goal.SubjectName ?? "", Than = goal.Than, ThanName = goal.ThanName ?? "" };
-        if (goal.Until is not (Until.Level or Until.Item or Until.LevelBelow or Until.ItemBelow)) return null;
+        if (goal.Until is not (Until.Level or Until.Item or Until.LevelBelow or Until.ItemBelow or Until.Currency)) return null;
         if (double.IsNaN(goal.Amount) || double.IsInfinity(goal.Amount) || goal.Amount < 1 || goal.Amount > (IfIsLevel(goal.Until) ? MaxStopLevel : MaxStopAmount)) return null;
         return new Goal { Until = goal.Until, Amount = Math.Floor(goal.Amount), Subject = goal.Subject, SubjectName = goal.SubjectName ?? "" };
     }
 
     /// <summary>An "only if" that reads a level (the others read the bank).</summary>
     public static bool IfIsLevel(Until until) => until is Until.Level or Until.LevelBelow;
+
+    /// <summary>An "only if" that reads the game as it is now, not the bank: a level or the wallet.</summary>
+    public static bool IfReadsNow(Until until) => IfIsLevel(until) || until == Until.Currency;
 
     /// <summary>An "only if" that compares two items (0.20.0).</summary>
     public static bool IfIsRelative(Until until) => until is Until.ItemFewer or Until.ItemAsMany;
@@ -766,6 +793,7 @@ public static partial class Queue
         Until.LevelBelow => Lang.F("if.level_below", "{skill} is below level {amount:0}", ("skill", Techniques.NameFor(g.Subject, g.SubjectName)), ("amount", g.Amount)),
         Until.ItemBelow => Lang.F("if.item_below", "the bank holds fewer than {amount:N0} {item}", ("amount", g.Amount), ("item", g.SubjectName)),
         Until.ItemFewer => Lang.F("if.item_fewer", "the bank holds fewer {item} than {other}", ("item", g.SubjectName), ("other", g.ThanName ?? "")),
+        Until.Currency => Lang.F("if.currency", "the wallet holds {amount:N0}+ {currency}", ("amount", g.Amount), ("currency", g.SubjectName)),
         Until.ItemAsMany => Lang.F("if.item_as_many", "the bank holds at least as many {item} as {other}", ("item", g.SubjectName), ("other", g.ThanName ?? "")),
         _ => Lang.F("if.item", "the bank holds {amount:N0}+ {item}", ("amount", g.Amount), ("item", g.SubjectName)),
     };
@@ -784,6 +812,7 @@ public static partial class Queue
         Until.Level => Lang.F("queue.reaches_level", "{subjectName} reaches level {amount:0}", ("subjectName", Techniques.NameFor(g.Subject, g.SubjectName)), ("amount", g.Amount)),
         Until.ItemLeft => g.Amount <= 0 ? Lang.F("queue.no_left_bank", "no {subjectName} is left in the bank", ("subjectName", g.SubjectName)) : Lang.F("queue.only_left_bank", "only {amount:N0} {subjectName} are left in the bank", ("amount", g.Amount), ("subjectName", g.SubjectName)),
         Until.Mastery => Lang.F("queue.mastery_task_complete", "the mastery task \"{task}\" is complete", ("task", Mastery.NameOf(g.Subject, g.SubjectName))),
+        Until.Currency => Lang.F("queue.you_have_currency", "you have {amount:N0} {currency}", ("amount", g.Amount), ("currency", g.SubjectName)),
         _ => g.Text,
     };
 
@@ -827,6 +856,7 @@ public static partial class Queue
         Until.ItemLeft => Owned(game, g) <= g.Amount,
         Until.Level => LevelReached(game, g),
         Until.Mastery => Mastery.Find(g.Subject) is { Done: true },
+        Until.Currency => CurrencyOf(game, g.Subject) != null && Money(game, g) >= g.Amount,
         _ => false,
     };
 
@@ -914,7 +944,7 @@ public static partial class Queue
 
     /// <summary>True while the game does what this running step started (a slayer step: also the monster it is still on).</summary>
     static bool StepDoing(ActionComponent action, Step s) =>
-        Targets.IsDoing(action, new Target(s.TargetId, s.Name, s.Extra))
+        Targets.IsDoing(action, s.Target)
         || s.Extra == Targets.Slayer && s.Following != "" && Targets.Current(action)?.Id == s.Following;
     /// <summary>With "start over" on and steps in lanes: the lanes that run once (the others start over by themselves).</summary>
     static HashSet<int> s_onceLanes = new();
@@ -1039,6 +1069,8 @@ public static partial class Queue
     public static bool IdleAlways { get; private set; }
     /// <summary>The game's own Create button on the recipe pages adds the recipe to the queue (see <see cref="GameButtons"/>).</summary>
     public static bool GameCreate { get; private set; }
+    /// <summary>0.25.0 (TiberXtreme on Nexus): the window's new steps go to the top of the list (of their lane), not to the end.</summary>
+    public static bool AddTop { get; private set; }
     /// <summary>Not before this moment (queue clock): just after a character is opened or offline progress ends, the game and Multitask settle first.</summary>
     static double s_idleNotBefore;
     /// <summary>What ran at the last look, to notice the player starting something by hand (that lifts a block).</summary>
@@ -1067,6 +1099,38 @@ public static partial class Queue
             return all;
         }
         catch { return new(); }
+    }
+
+    /// <summary>
+    /// 0.24.2 (Discord, 9 Dec): a mastery task goal saved with other words than the game's (the placeholder of 46
+    /// Woodcutting tasks, up to 0.24.1) gets the game's words, in the queue, its stop and every saved queue. The window
+    /// reads the game's words anyway; this is for offline progress and share codes. Written with the next save.
+    /// </summary>
+    static void RenameMasteryGoals()
+    {
+        int renamed = RenameMastery(Steps, StopWhen);
+        foreach (Preset? preset in s_presets.Values)
+            if (preset != null) renamed += RenameMastery(preset.Steps, preset.StopWhen);
+        if (renamed > 0) Log($"{renamed} mastery task goal(s) now use the game's own words");
+    }
+
+    /// <summary>The mastery task goals of these steps and this stop in the game's words (see above; also for an imported
+    /// share code made by 0.24.1). How many changed. A step or goal missing from a damaged file is passed over.</summary>
+    static int RenameMastery(IEnumerable<Step?>? steps, Goal? stop)
+    {
+        int renamed = 0;
+        void Rename(Goal? g)
+        {
+            if (g is { Until: Until.Mastery } && Mastery.Renamed(g.Subject, g.SubjectName) is { } text) { g.SubjectName = text; renamed++; }
+        }
+        foreach (Step? s in steps ?? Enumerable.Empty<Step?>())
+        {
+            if (s == null) continue;
+            if (s.Until == Until.Mastery && Mastery.Renamed(s.Subject, s.SubjectName) is { } text) { s.SubjectName = text; renamed++; }
+            foreach (Goal? g in s.Others) Rename(g);
+        }
+        Rename(stop);
+        return renamed;
     }
 
     public static void Bind(Game game)
@@ -1101,6 +1165,7 @@ public static partial class Queue
         IdleAlways = saved?.IdleAlways ?? false;
         GameCreate = saved?.GameCreate ?? false;
         CountWorn = saved?.CountWorn ?? false;
+        AddTop = saved?.AddTop ?? false;
         IdleSays("");
         s_idleOwned = s_idleBlocked = s_idleRanOut = false;
         s_idleNotBefore = s_clock + SettleAfterLoad;
@@ -1123,7 +1188,7 @@ public static partial class Queue
         if (game.Entities.TryGetObjectById("MelvorBase:Combat", out GameEntity? combat) && combat is CombatEntity fighter)
             fighter.Action.PlayerDied += (_, _) => { if (ReferenceEquals(game, s_game)) s_died = true; };
         CountActions(game);
-        try { Mastery.Bind(game); }
+        try { Mastery.Bind(game); RenameMasteryGoals(); }
         catch (Exception e) { Log("The Mastery Guild tasks could not be read: " + e.Message); }
         WatchStops(game);
         s_saveId = ActiveSaveId();
@@ -1135,6 +1200,7 @@ public static partial class Queue
             s_savesWatched = true;
             SaveManager.LocalSaved += (_, _) => { if (s_game is { IsSaveLoaded: true } && ActiveSaveId() == s_saveId) Save(withRun: true); };
         }
+        Publish();   // (what the last character's queue was doing is over)
         RaiseChanged();
     }
 
@@ -1153,6 +1219,7 @@ public static partial class Queue
         + (s.Or == null ? "" : $"|or {s.Or.Until}|{s.Or.Amount}|{s.Or.Subject}")
         + (s.More == null ? "" : string.Concat(s.More.Select(g => $"|or {g.Until}|{g.Amount}|{g.Subject}")))
         + (s.If == null ? "" : $"|if {s.If.Until}|{s.If.Amount}|{s.If.Subject}" + (s.If.Than != null ? $"|{s.If.Than}" : ""))
+        + (s.Mode is { Length: > 0 } || s.Mode == "" && s.Entity == Step.HuntingId ? $"|mode {s.Mode}" : "") + (s.Bait == null ? "" : $"|bait {s.Bait}")
         + (s.Loadouts is { Count: > 0 } ? "|gear " + string.Join(",", s.Loadouts.Select(r => $"{(r.Monster ? "m:" : "")}{r.Against}={r.Loadout}")) : "")
         + (lanes ? $"|{LaneOf(s)}" : "")));
 
@@ -1274,7 +1341,7 @@ public static partial class Queue
             Snapshot? run = withRun ? TakeSnapshot() : all.TryGetValue(s_character, out Saved? old) ? old.Run : null;
             foreach (Call c in s_calls) { c.Runs = c.Steps.Select(s => s.Run).ToList(); c.Rans = c.Steps.Select(s => s.Ran).ToList(); }
             all[s_character] = new Saved { Steps = Steps, Repeat = Repeat, OnceLanes = s_onceLanes.OrderBy(l => l).ToList(), StopWhen = StopWhen, StopAtEnd = StopAtEnd,
-                Then = Then == "" ? null : Then, Name = Name, Presets = new Dictionary<string, Preset>(s_presets), SideBySide = SideBySide, Idle = Idle, IdleAlways = IdleAlways, GameCreate = GameCreate, CountWorn = CountWorn, Run = run,
+                Then = Then == "" ? null : Then, Name = Name, Presets = new Dictionary<string, Preset>(s_presets), SideBySide = SideBySide, Idle = Idle, IdleAlways = IdleAlways, GameCreate = GameCreate, CountWorn = CountWorn, AddTop = AddTop, Run = run,
                 Calls = s_calls.Count == 0 ? null : s_calls };
             File.WriteAllText(FilePath, JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -1300,12 +1367,17 @@ public static partial class Queue
         if (action != null && StepDoing(action, step) && !HandsOff(action)) action.TryStop(force: true);
     }
 
+    static string s_standIn = "";   // what was last written as the queue's stand-in
+
     /// <summary>
     /// Tells Multitask which skills the queue is driving: its running steps, and the idle action while the queue
     /// runs it. Multitask leaves those alone (it never starts them again and never counts them as the player's).
     /// </summary>
     static void Publish()
     {
+        // (written only when it changes, so a stand-in of another mod is left alone)
+        string standIn = s_idleOwned && Idle != null ? Idle.Entity : "";
+        if (standIn != s_standIn) Targets.PublishStandIn(s_standIn = standIn);
         // Not running: only an idle action the queue has started is its own (Multitask must not adopt it as the player's).
         if (!Running) { Targets.PublishDriving(s_idleOwned && Idle != null ? Idle.Entity : ""); return; }
         IEnumerable<string> driving = Steps.Where(s => s.Run == RunState.Running).Select(s => s.Entity);
@@ -1547,6 +1619,15 @@ public static partial class Queue
         RaiseChanged();
     }
 
+    public static void SetAddTop(bool on)
+    {
+        if (AddTop == on) return;
+        AddTop = on;
+        Trace(on ? "new steps from the window go to the top" : "new steps from the window go to the end");
+        Save();
+        RaiseChanged();
+    }
+
     /// <summary>
     /// A recipe from the game's own page ("+ Queue", or Create with the setting on). It always goes to the end of the
     /// queue. A running queue goes on with what it does; a queue with steps left that is not running stays as it is
@@ -1715,14 +1796,14 @@ public static partial class Queue
     static Step Copy(Step s) => new()
     {
         Entity = s.Entity, TargetId = s.TargetId, Extra = s.Extra, Name = s.Name,
-        Until = s.Until, Amount = s.Amount, Subject = s.Subject, SubjectName = s.SubjectName, Lane = s.Lane, Mode = s.Mode, Or = s.Or?.Copy(),
+        Until = s.Until, Amount = s.Amount, Subject = s.Subject, SubjectName = s.SubjectName, Lane = s.Lane, Mode = s.Mode, Bait = s.Bait, Or = s.Or?.Copy(),
         More = s.More is { Count: > 0 } ? s.More.Select(g => g.Copy()).ToList() : null, If = s.If?.Copy(), Plan = s.Plan?.Copy(),
         Loadouts = s.Loadouts is { Count: > 0 } ? s.Loadouts.Select(r => r.Copy()).ToList() : null,
     };
 
     /// <summary>(A plan step's number changes as it works itself out again: its plan is what is compared.)</summary>
     static bool Same(Step a, Step b) => a.Entity == b.Entity && a.TargetId == b.TargetId && a.Extra == b.Extra
-        && a.Until == b.Until && (a.Plan != null ? a.Plan.SameAs(b.Plan) : b.Plan == null && a.Amount == b.Amount) && a.Subject == b.Subject && LaneOf(a) == LaneOf(b) && a.Mode == b.Mode
+        && a.Until == b.Until && (a.Plan != null ? a.Plan.SameAs(b.Plan) : b.Plan == null && a.Amount == b.Amount) && a.Subject == b.Subject && LaneOf(a) == LaneOf(b) && a.Mode == b.Mode && a.Bait == b.Bait
         && (a.Or == null ? b.Or == null : a.Or.SameAs(b.Or)) && (a.If == null ? b.If == null : a.If.SameAs(b.If))
         && (a.More?.Count ?? 0) == (b.More?.Count ?? 0) && Enumerable.Range(0, a.More?.Count ?? 0).All(i => a.More![i].SameAs(b.More![i]))
         && (a.Loadouts?.Count ?? 0) == (b.Loadouts?.Count ?? 0) && Enumerable.Range(0, a.Loadouts?.Count ?? 0).All(i => a.Loadouts![i].SameAs(b.Loadouts![i]));
@@ -1834,6 +1915,7 @@ public static partial class Queue
         string unique = name;
         for (int n = 2; s_presets.ContainsKey(unique); n++) unique = $"{name} ({n})";
         Goal? cleanStop = CleanStop(stop);
+        RenameMastery(steps, cleanStop);   // (a code made by 0.24.1 can carry the old placeholder of a Woodcutting task)
         s_presets[unique] = new Preset { Steps = steps, Repeat = repeat, StopWhen = cleanStop, StopAtEnd = cleanStop != null && stopAtEnd };
         importedName = unique;
         Save();
@@ -1845,6 +1927,7 @@ public static partial class Queue
             {
                 if (Goals(step).Any(g => g.Until == Until.Mastery && Mastery.Find(g.Subject) == null)) continue;   // a mastery task it does not have
                 if (Goals(step).Any(g => g.Until == Until.Level && Techniques.Is(g.Subject) && Techniques.Find(s_game, g.Subject) == null)) continue;   // a technique it does not have
+                if (step.Until == Until.Currency && CurrencyOf(s_game, step.Subject) == null) continue;   // a currency it does not have (an "or" goal for one is only ignored)
                 if (step.If is { } condition && IfMissing(s_game, condition)) continue;   // an "only if" for something it does not have (0.19.0)
                 if (step.IsSell || step.IsOpen) { if (ItemOf(s_game, step.TargetId) != null) known++; continue; }
                 if (step.IsSwitch || step.IsCall) { known++; continue; }   // (a name: checked when its turn comes)
@@ -1884,6 +1967,7 @@ public static partial class Queue
                 Until.Level => Techniques.Is(kept.Subject) ? Techniques.Find(s_game, kept.Subject) == null
                     : !s_game.LeveledEntities.Any(s => s.DisplayName.Text == kept.Subject),
                 Until.Mastery => Mastery.Find(kept.Subject) == null,
+                Until.Currency => CurrencyOf(s_game, kept.Subject) == null,
                 _ => ItemOf(s_game, kept.Subject) == null,
             };
             stopNote = s_presets[unique].StopAtEnd
@@ -2135,6 +2219,12 @@ public static partial class Queue
             bool laneMode = LaneMode;
             int Busy() => laneMode ? Steps.Count(s => s.Run == RunState.Running)
                                    : Steps.Count(s => !s.IsInstant && s.Run is RunState.Running or RunState.Waiting);
+            // (0.25.0, Gemini) In one list a waiting step holds its place only against the steps below it. A step put
+            // above it ("Add at the top", a move) may be the very one it waits for: if it could not start, both would
+            // wait for ever.
+            bool Above(Step a, Step b) => Steps.IndexOf(a) < Steps.IndexOf(b);
+            int BusyFor(Step step) => laneMode ? Busy()
+                : Steps.Count(s => !s.IsInstant && (s.Run == RunState.Running || s.Run == RunState.Waiting && Above(s, step)));
             foreach (Step step in Steps.ToList())
             {
                 if (!Running) break;
@@ -2144,6 +2234,9 @@ public static partial class Queue
                 // wait for what comes before them.
                 if (step.IsInstant)
                 {
+                    // (0.25.0, Gemini) ...and, put above a step that runs now, for that step too: no sale, gear change or
+                    // switch to another queue in the middle of it. (In lanes Head already sees to that.)
+                    if (!laneMode && Steps.SkipWhile(s => s != step).Skip(1).Any(s => s.Run == RunState.Running)) continue;
                     Guard(step, () => Begin(game, step));
                     if (StopCheck(game)) return;   // selling or equipping may reach the queue's stop: nothing after it starts
                     if (s_switchTo != null) break;   // the queue is being replaced: nothing else of the old one starts
@@ -2154,12 +2247,18 @@ public static partial class Queue
                 bool skillTaken = laneMode && Steps.Any(s => s != step && s.Run == RunState.Running && s.Entity == step.Entity);
                 if (step.Run == RunState.Waiting)
                 {
+                    // (0.25.0) In one list it tries again only within its place: a step put above it that runs now (it may
+                    // be the one making what this one needs) is not stopped or joined beyond the places there are.
+                    // Nor while its skill is busy: a step of the same skill that runs (anywhere: lanes that were merged can
+                    // leave one below it), or one above it that waits too (Gemini, round 2).
+                    if (!laneMode && (BusyFor(step) >= lanes
+                        || Steps.Any(s => s != step && s.Entity == step.Entity && (s.Run == RunState.Running || s.Run == RunState.Waiting && Above(s, step))))) continue;
                     if (!laneMode || Busy() < lanes && !skillTaken) Guard(step, () => Begin(game, step));
                     continue;
                 }
-                if (Busy() >= lanes || skillTaken) continue;
-                // In one list a later step for the same skill waits its turn.
-                if (!laneMode && Steps.Any(s => s != step && s.Run is RunState.Running or RunState.Waiting && s.Entity == step.Entity)) continue;
+                if (BusyFor(step) >= lanes || skillTaken) continue;
+                // In one list a later step for the same skill waits its turn (a waiting one below it does not hold the skill).
+                if (!laneMode && Steps.Any(s => s != step && s.Entity == step.Entity && (s.Run == RunState.Running || s.Run == RunState.Waiting && Above(s, step)))) continue;
                 Guard(step, () => Begin(game, step));
             }
         }
@@ -2301,7 +2400,9 @@ public static partial class Queue
     {
         var queue = Running ? Steps.Where(s => s.Run == RunState.Running).Select(s => s.Entity).ToHashSet() : new HashSet<string>();
         string idle = s_idleOwned && Idle != null ? Idle.Entity : "";
-        IEnumerable<string> player = Targets.PlayerKept() ?? game.ActionManager.ActiveActions.Select(a => a.Entity.Id).ToHashSet();
+        // (what runs counts too: Multitask may not have looked yet since the player started it)
+        HashSet<string> player = Targets.PlayerKept() ?? new HashSet<string>();
+        player.UnionWith(game.ActionManager.ActiveActions.Select(a => a.Entity.Id));
         int used = queue.Count + (idle != "" ? 1 : 0) + player.Count(e => !queue.Contains(e) && e != idle);
         return Capacity() - used;
     }
@@ -2318,7 +2419,7 @@ public static partial class Queue
         if (uses.Count > 0)
             foreach (Step step in Steps.Where(s => s.Run != RunState.Done))
                 if (Targets.Find(game, step.Entity) is { } stepAction
-                    && Targets.Ingredients(stepAction, new Target(step.TargetId, step.Name, step.Extra)).Overlaps(uses))
+                    && Targets.Ingredients(stepAction, step.Target).Overlaps(uses))
                     return Lang.T("queue.not_now_would_use_up", "not now: it would use up what a step of the queue needs");
         int free = FreeSlots(game) + (s_idleOwned && doing ? 1 : 0);
         if (free <= 0) return Lang.T("queue.not_now_no_free_slot", "not now: no free slot (switch on a Multitask slot for it)");
@@ -2574,7 +2675,7 @@ public static partial class Queue
             End(step, StepStatus.NotTaken, Lang.F("queue.not_taken_if_not_game", "not taken: only if {condition}, which is not in this game", ("condition", condition)));
             return false;
         }
-        int now = IfNow(game, g), other = IfOther(game, g);
+        long now = IfNow(game, g), other = IfOther(game, g);
         if (Holds(g.Until, now, other)) return true;
         bool relative = IfIsRelative(g.Until);
         // Side by side: an earlier step still at work trains that skill or makes that item; it may get there first.
@@ -2614,27 +2715,28 @@ public static partial class Queue
         return true;
     }
 
-    /// <summary>An "only if" whose skill, technique or item (either item, when two are compared) this game does not have (a code from another version).</summary>
+    /// <summary>An "only if" whose skill, technique, currency or item (either item, when two are compared) this game does not have (a code from another version).</summary>
     static bool IfMissing(Game game, Goal g) => IfIsLevel(g.Until)
         ? Techniques.Is(g.Subject) ? Techniques.Find(game, g.Subject) == null : !game.LeveledEntities.Any(s => s.DisplayName.Text == g.Subject)
+        : g.Until == Until.Currency ? CurrencyOf(game, g.Subject) == null
         : ItemOf(game, g.Subject) == null || IfIsRelative(g.Until) && ItemOf(game, g.Than ?? "") == null;
 
-    /// <summary>What an "only if" reads now: the level (the real one: a technique's cap does not count) or the bank's count.</summary>
-    static int IfNow(Game game, Goal g) => IfIsLevel(g.Until) ? Level(game, g) : Owned(game, g);
+    /// <summary>What an "only if" reads now: the level (the real one: a technique's cap does not count), the wallet's amount or the bank's count.</summary>
+    static long IfNow(Game game, Goal g) => IfIsLevel(g.Until) ? Level(game, g) : g.Until == Until.Currency ? Money(game, g) : Owned(game, g);
 
     /// <summary>What it is compared with: the second item's count in the bank (two items compared), or the number.</summary>
-    static int IfOther(Game game, Goal g) => IfIsRelative(g.Until)
+    static long IfOther(Game game, Goal g) => IfIsRelative(g.Until)
         ? ItemOf(game, g.Than ?? "") is { } item ? Holds(game, item) : 0
-        : (int)Math.Min(int.MaxValue, g.Amount);
+        : (long)g.Amount;
 
     /// <summary>
     /// For the window: what an "only if" reads right now, what it is compared with and whether it holds (Known false: no
     /// character, or not in this game). The same reading the queue uses when the step's turn comes.
     /// </summary>
-    internal static (bool Known, bool Met, int Now, int Other) IfShown(Goal g)
+    internal static (bool Known, bool Met, long Now, long Other) IfShown(Goal g)
     {
         if (s_game == null || IfMissing(s_game, g)) return (false, false, 0, 0);
-        int now = IfNow(s_game, g), other = IfOther(s_game, g);
+        long now = IfNow(s_game, g), other = IfOther(s_game, g);
         return (true, Holds(g.Until, now, other), now, other);
     }
 
@@ -2718,6 +2820,15 @@ public static partial class Queue
         if (!step.Ran && step.Run != RunState.Waiting)
             foreach (Goal orTool in step.Others.Where(g => g.Until == Until.ToolRunsOut && ToolbeltOfItem(game, step, g) == null))
                 Trace($"{Number(step)}: a goal of it waits for a toolbelt item this game does not take ({orTool.SubjectName}): only its other goals can end it");
+        // "Until you have N of a currency" for a currency this game does not have (a code from another version): never reached.
+        if (step.Until == Until.Currency && CurrencyOf(game, step.Subject) == null)
+        {
+            End(step, StepStatus.Skipped, Lang.F("queue.skipped_currency_not_game", "skipped: the currency \"{currency}\" is not in this game", ("currency", step.SubjectName)));
+            return;
+        }
+        if (!step.Ran && step.Run != RunState.Waiting)
+            foreach (Goal orMoney in step.Others.Where(g => g.Until == Until.Currency && CurrencyOf(game, g.Subject) == null))
+                Trace($"{Number(step)}: a goal of it waits for a currency this game does not have ({orMoney.SubjectName}): only its other goals can end it");
         if (!step.Ran && Goals(step).FirstOrDefault(g => ReadsTheGame(g) && Reached(game, step, g)) is { } already)
         {
             // Not needed: say what was found, so "it never mined" explains itself.
@@ -2731,6 +2842,7 @@ public static partial class Queue
                     ? Lang.F("queue.done_no_left_bank_food", "done: no {food} left in the bank (its food), nothing to do", ("food", food.DisplayName.GetPluralText(2)))
                     : Lang.T("queue.done_no_food_selected_nothing", "done: no food is selected for it, nothing to do"),
                 Until.ToolRunsOut => Lang.F("queue.done_none_toolbelt_nothing", "done: no {item} is in the toolbelt, nothing to do", ("item", already.SubjectName)),
+                Until.Currency => Lang.F("queue.done_already_have_currency", "done: you already have {owned:N0} {currency}, nothing to do", ("owned", Money(game, already)), ("currency", already.SubjectName)),
                 _ => Lang.F("queue.done_already_level_nothing_do", "done: {subjectName} is already level {level}, nothing to do", ("subjectName", Techniques.NameFor(already.Subject, already.SubjectName)), ("level", Level(game, already))),
             });
             return;
@@ -2738,18 +2850,21 @@ public static partial class Queue
         if (step.Run == RunState.Waiting && s_clock < step.RetryAt) return;
         step.RetryAt = s_clock + RetrySeconds;
 
-        var target = new Target(step.TargetId, step.Name, step.Extra);
+        Target target = step.Target;
         // The character already does just this (the player's half-made potion, a hunt under way, the same fight or
         // dungeon): the step takes it over as it runs. Starting it again would stop it first and throw away the progress
         // of the action under way (a Nexus report, 30 Nov). A step with its own way of making (the Sacrificial Anvil
-        // switch) takes over only when that way is the one set now.
-        if (Targets.IsDoing(action, target) && (step.Mode == null || Targets.ModeOf(action, target.Id) == step.Mode))
+        // switch, a hunt's own trap and bait) takes over only when that way is the one set now.
+        bool sameWay = (step.Mode == null || Targets.ModeOf(action, target.Id) == step.Mode)
+            && (step.Bait == null || Targets.BaitName(action, target.Id) == null || Targets.UsesBait(action, target.Id) == step.Bait)
+            && Targets.HuntRunOut(action, target, out _) == null;
+        if (Targets.IsDoing(action, target) && sameWay)
         {
             if (s_idleOwned && Idle?.Entity == step.Entity) s_idleOwned = false;   // (the idle action's skill is the step's now)
             NowRunning(game, step, action, "took over what was already running");
             return;
         }
-        bool earlier = MoreComing(game, step, action, target);
+        bool earlier = MoreComing(game, step, action, Targets.HuntAwaited(action, target));
         string problem;
         if (earlier)
         {
@@ -2773,16 +2888,20 @@ public static partial class Queue
         }
         // With Multitask's room, what the player keeps running in another skill (a fight beside the queue's smithing)
         // stays running: starting in place of everything would stop it, and Multitask would start it again from the
-        // beginning (a fight against a new monster). Without a free slot it is the plain game: the step takes over.
-        if (!othersAtWork && Capacity() > 1 && (FreeSlots(game) > 0 || Locked() > 0)
+        // beginning (a fight against a new monster). Without a free slot (0.25.1) the step starts beside it as well, and
+        // Multitask stops only what no longer fits, the player's oldest action. Not while the game is closed: Multitask
+        // does not look then, and too much would run, so there the step takes over.
+        if (!othersAtWork && Capacity() > 1 && (Targets.OnMainThread || FreeSlots(game) > 0 || Locked() > 0)
             && game.ActionManager.ActiveActions.Any(a => a.Entity.Id != step.Entity && (!(s_idleOwned && Idle?.Entity == a.Entity.Id) || HandsOff(a))))
         {
             othersAtWork = true;
-            if (action.IsStarted) StopAction(action);   // the step's own skill does one thing at a time
         }
+        // The step's own skill does one thing at a time: what it does now makes way, unless the step cannot start anyway.
+        if (othersAtWork && action.IsStarted && Targets.CanStart(action, target, out _)) StopAction(action);
         MakeRoomFor(game, step, othersAtWork);
         // The step's own choice of the recipe's other way of making (the Sacrificial Anvil switch), as the game's switch sets it.
-        if (step.Mode != null && !Targets.SetMode(action, target.Id, step.Mode))
+        // (A hunt's trap and bait are set as it starts, once it is allowed: a step that is not started leaves them be.)
+        if (step.Mode != null && action is not HuntingActionComponent && !Targets.SetMode(action, target.Id, step.Mode))
             Trace($"{Number(step)}: the way of making '{step.Mode}' could not be switched (locked, or not for this recipe)");
         bool started = othersAtWork ?Targets.StartBeside(game, action, target, out problem) : Targets.Start(game, action, target, out problem);
         if (!started)
@@ -3509,7 +3628,7 @@ public static partial class Queue
         if (action == null) { End(step, StepStatus.Skipped, Lang.T("queue.skipped_skill_not_game", "skipped: this skill is not in the game")); return; }
         // Fights waiting offline: a fight step is looked at again when the game is back; the time it fights meanwhile still counts (Time column, "for N minutes").
         if (HandsOff(action)) { if (StepDoing(action, step)) RanFor(step, seconds); return; }
-        var wanted = new Target(step.TargetId, step.Name, step.Extra);
+        Target wanted = step.Target;
         Target? now = Targets.Current(action);
         if (now == null)
         {
@@ -3555,15 +3674,23 @@ public static partial class Queue
             // A fight the game ended because the player could not attack any more (out of ammo, out of runes): say why.
             if (action is CombatActionComponent && CannotAttack(game) is { Length: > 0 } cannot) { End(step, StepStatus.Done, Lang.F("state.done_because", "done: {why}", ("why", WithLoadout(step, cannot)))); return; }
             // It stopped by itself. Out of materials while an earlier step, or something running beside it, is
-            // still making them: wait for more instead of calling the step done.
-            if (Targets.Batches(game, action, wanted) == 0 && MoreComing(game, step, action, wanted))
+            // still making them: wait for more instead of calling the step done. A hunt waits only for what it ran out of.
+            // A hunt the game stopped because its trap or trapless hunting was changed on the Hunting page: the player's change.
+            if (Targets.OnMainThread && Targets.HuntChanged(action, wanted))
+            {
+                Pause(Lang.T("queue.you_changed_hunt_trap_bait", "You changed this hunt's trap or bait, so the queue is paused."));
+                return;
+            }
+            string? huntOut = Targets.HuntRunOut(action, wanted, out _);
+            if (Targets.Batches(game, action, wanted) == 0 && MoreComing(game, step, action, Targets.HuntAwaited(action, wanted)))
             {
                 step.Pile = 0;
                 step.GrewAt = s_clock;
                 Wait(step, WaitingText(step));
                 return;
             }
-            End(step, StepStatus.Done, action is HuntingActionComponent && Targets.Batches(game, action, wanted) == 0
+            End(step, StepStatus.Done, huntOut != null ? Lang.F("queue.done_out_of_stopped_by", "done: {why} (it stopped by itself)", ("why", huntOut))
+                : action is HuntingActionComponent && Targets.Batches(game, action, wanted) == 0
                 ? Lang.T("queue.done_out_traps_stopped_by", "done: out of traps (it stopped by itself)") : Lang.T("queue.done_stopped_by_itself", "done (it stopped by itself)"));
             return;
         }
@@ -3601,6 +3728,22 @@ public static partial class Queue
             string done = DoneText(game, step);   // (before the stop: the count it read is the one that ended it)
             if (!action.TryStop()) action.TryStop(force: true);
             End(step, StepStatus.Done, done);
+            return;
+        }
+        // A hunt whose own trap or bait has run out: the game would swap to another trap or hunt on without bait, so
+        // the step ends there (or waits, when an earlier step is still making the one it ran out of).
+        if (Targets.HuntRunOut(action, wanted, out _) is { } runOut)
+        {
+            Target awaited = Targets.HuntAwaited(action, wanted);
+            if (!action.TryStop()) action.TryStop(force: true);
+            if (MoreComing(game, step, action, awaited)) { step.Pile = 0; step.GrewAt = s_clock; Wait(step, WaitingText(step)); }
+            else End(step, StepStatus.Done, Lang.F("state.done_because", "done: {why}", ("why", runOut)));
+            return;
+        }
+        // Its trap or bait changed on the Hunting page while it has both: the player's change, so the queue pauses.
+        if (Targets.OnMainThread && Targets.HuntChanged(action, wanted))
+        {
+            Pause(Lang.T("queue.you_changed_hunt_trap_bait", "You changed this hunt's trap or bait, so the queue is paused."));
             return;
         }
         // A fight the player can no longer take part in (no ammo left for the weapon, not enough runes for the spell)
@@ -3697,6 +3840,24 @@ public static partial class Queue
     static IEnumerable<IGoal> Goals(Step step) => step.Others.Cast<IGoal>().Prepend(step);
 
     static int Owned(Game game, Step step) => Owned(game, (IGoal)step);
+    /// <summary>The currency with this id (gold, Slayer Coins, Prayer Points), or null when this game has none.</summary>
+    internal static Currency? CurrencyOf(Game game, string id)
+    {
+        try { return id != "" && game.Data.TryGetObject(id, out Currency? currency) ? currency : null; }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>How much of a goal's currency the wallet holds.</summary>
+    static long Money(Game game, IGoal g) =>
+        CurrencyOf(game, g.Subject) is { } currency ? Bank(game)?.Wallet.GetQuantity(currency) ?? 0 : 0;
+
+    /// <summary>For the window: the game's currencies (id and name), gold first.</summary>
+    public static List<(string Id, string Name)> Currencies(Game game)
+    {
+        try { return game.Data.GetDataRegistryOutput<Currency>().GetAllObjects().OrderBy(c => c.Id == CurrencyIds.GoldPieces ? 0 : 1).ThenBy(c => c.DisplayPriority).Select(c => (c.Id, c.DisplayName.Text)).ToList(); }
+        catch (Exception) { return new List<(string, string)>(); }
+    }
+
     static int Owned(Game game, IGoal g) =>
         ItemOf(game, g.Subject) is { } item ? Holds(game, item) : 0;
 
@@ -3927,11 +4088,12 @@ public static partial class Queue
         Until.Mastery => Mastery.Find(g.Subject) is { Done: true },
         Until.FoodRunsOut => FoodLeft(game, step) == 0,   // (a skill with no food slot never runs out)
         Until.ToolRunsOut => ToolLeft(game, step, g) == 0,   // (nor does an item no toolbelt takes)
+        Until.Currency => CurrencyOf(game, g.Subject) != null && Money(game, g) >= g.Amount,
         _ => false,
     };
 
     /// <summary>Goals that read a number off the game (the bank, a level, a constellation): already reached before the step starts means nothing to do.</summary>
-    static bool ReadsTheGame(IGoal g) => g.Until is Until.Item or Until.Level or Until.ItemLeft or Until.Nodes or Until.Mastery or Until.FoodRunsOut or Until.ToolRunsOut;
+    static bool ReadsTheGame(IGoal g) => g.Until is Until.Item or Until.Level or Until.ItemLeft or Until.Nodes or Until.Mastery or Until.FoodRunsOut or Until.ToolRunsOut or Until.Currency;
 
     /// <summary>"done" with the reason when the step's second goal ended it (the first one is the plain "done").</summary>
     static string DoneText(Game game, Step step) =>
@@ -3976,6 +4138,7 @@ public static partial class Queue
         Until.Mastery => Mastery.Find(g.Subject) is { } task ? Lang.F("queue.mastery_task", "mastery task {progressText}", ("progressText", Mastery.ProgressText(task))) : Lang.T("queue.mastery_task_not_game", "mastery task not in this game"),
         Until.FoodRunsOut => FoodText(game, step),
         Until.ToolRunsOut => ToolText(game, step, g),
+        Until.Currency => CurrencyOf(game, g.Subject) == null ? Lang.T("queue.currency_not_game", "currency not in this game") : $"{Money(game, g):N0} / {g.Amount:N0} {g.SubjectName}",
         _ => Clock(step.Seconds),
     };
 

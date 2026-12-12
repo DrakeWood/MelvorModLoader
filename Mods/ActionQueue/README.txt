@@ -1,4 +1,4 @@
-Action Queue 0.24.0  -  a mod for Melvor Idle 2
+Action Queue 0.26.0  -  a mod for Melvor Idle 2
 ==============================================
 
 Chains actions: do one thing until a goal is reached, then start the next. For example:
@@ -60,7 +60,8 @@ columns' widths; a double-click on one puts the normal widths back. All of it is
      Astrology has two more goals (see ASTROLOGY). Every skill also has "a mastery task
      is complete" (see MASTERY TASKS). A fight, Thieving and Agility also have "the food
      runs out" (see FOOD). A skill that uses up potions or oven mitts also has "a toolbelt
-     item runs out" (see TOOLBELT).
+     item runs out" (see TOOLBELT). "I have this much currency" waits for your wallet
+     (see CURRENCY).
   2b. Tick "or" to give the step a second goal: a row "or until ..." appears. "+ or" at
      the end of that row adds another one, up to four goals on a step, and "-" takes the
      last one away again. The step is over when any one of its goals is reached, and its
@@ -69,7 +70,8 @@ columns' widths; a double-click on one puts the normal widths back. All of it is
      counting through pauses, "start over" and closing the game.
   2c. Tick "only if" to take the step only when something holds as its turn comes: a skill
      is at least (or below) a level, the bank holds at least (or fewer than) a number of an
-     item, or the bank holds fewer of one item than of another (see ONLY IF).
+     item, the bank holds fewer of one item than of another, or the wallet holds at least an
+     amount of a currency (see ONLY IF).
   2d. For a recipe that makes something to put on (arrows, bolts, javelins), to put in a
      toolbelt (potions, oven mitts), fishing bait or food, a box "then equip it" (or "then put
      it in the Mining toolbelt", "then use it as Fishing bait", "then make it Combat food")
@@ -81,6 +83,11 @@ columns' widths; a double-click on one puts the normal widths back. All of it is
      ranged and magic monsters a loadout each, and a few single monsters one of their own
      (see LOADOUT BY MONSTER).
   3. "Add step". Repeat for the next steps, then "Start the queue".
+  New steps go to the end of the list. Tick "Add at the top" (top right, in the row with
+  "Saved queues") to put them first instead: the button then reads "Add step at the top",
+  and each step you add goes above the last one. In lanes it goes to the top of its lane.
+  A running step is not interrupted: the new step starts as soon as there is room (one
+  step at a time: when the running one is over). The box is remembered for each character.
   A step can also sell, equip, take something off, open chests, or go on with a saved queue:
   choose "Sell from the bank", "Equip", "Unequip", "Go to a saved queue", "Open from the bank"
   or "Run a saved queue, then come back" at the end of the skill list (see SELLING, EQUIP,
@@ -107,7 +114,10 @@ warning does not promise there is enough. It is only a warning: the step still r
 as always when the materials are gone. "~12m" in the Time column is the time left, not the
 total; a step with an "or" goal shows none (another goal may end it sooner).
 Steps can be moved up and down at any time, also while the queue runs: a running step
-is not interrupted, and the new order decides what comes next.
+is not interrupted, and the new order decides what comes next. Right-click a step (or several
+selected ones) for "Move to top": they go first in their lane, in their order. A sale, an
+equip or a "go to a saved queue" put above a running step waits until that step is over, and
+in lanes a lane still does one step at a time.
 To change a step, select it and press "Edit": the step is shown in the form above. Change
 what you like and press "Save step N": it stays in its place ("Cancel" leaves it as it
 was). A running step that is changed starts again with its new settings; one that is
@@ -124,10 +134,11 @@ Several steps at once: Ctrl+click (or Shift+click) selects more than one step. D
 move them: a line shows where they go between two steps, and on a lane's heading they go to
 the end of that lane. A running step keeps running wherever it goes. Remove, Move up, Move
 down and the lane button work on all the selected steps; Edit and "Run from here" on one.
-Right-click a step for Copy, "Paste after the selection", Duplicate (also Ctrl+C, Ctrl+V and
-Ctrl+D while the list has the focus), "Save selected as a queue..." and Remove. Pasted steps go
-right after the last selected step, in its lane. Each row shows its skill's picture (a sale or
-an equip shows the item's).
+Right-click a step for "Move to top", Copy, "Paste after the selection", Duplicate (also
+Ctrl+C, Ctrl+V and Ctrl+D while the list has the focus), "Save selected as a queue..." and
+Remove. Pasted steps go right after the last selected step, in its lane (with nothing
+selected: at the end, or at the top with "Add at the top" ticked). Each row shows its
+skill's picture (a sale or an equip shows the item's).
 
 
 THE GAME'S OWN BUTTONS
@@ -138,6 +149,7 @@ pages of the game:
     queue, with the stop option you chose on the page: Recipe Creations, Products Owned,
     Products Gained, Ingredients Spent, Ingredients Remaining or Reach Level (no stop
     option: until it stops by itself). It works even while you lack the materials.
+    It always adds at the end, also with "Add at the top" ticked in the queue window.
   - With "The game's Create button adds to the queue" ticked in the queue window, Create
     reads "Add to queue" and does the same. With nothing left in the queue, the recipe is
     started through the queue at once, so the next one you add lines up behind it.
@@ -159,7 +171,9 @@ Press "Plan an item" at the top of the window.
   2. The planner follows the recipes back to what has to be gathered (armour <- bars <- ores),
      takes off what your bank already holds, and lists the steps with the time they take.
   3. "Add these steps to the queue" puts them at the end of the queue. They are ordinary
-     steps: reorder, remove or mix them with steps you add by hand.
+     steps: reorder, remove or mix them with steps you add by hand. With "Add at the top"
+     ticked the button reads "Add these steps at the top": they go first, in their order, and
+     the plan then counts only what runs now, not the steps that will come after it.
 "full round of materials (for loops)" (under the item) is for a queue that starts over. Every material
 gets its step sized for one round, none is skipped because the bank already has some. Each material step tops
 the bank up to what one round needs ("I own this many"), so a round only gathers what the
@@ -176,7 +190,8 @@ skipped. A round in which nothing in the queue is taken ends the queue: it does 
 bank to run low again (for that, give it something else to do, or use lanes). The box is ticked by itself while "Start over at the end" is on, like "full round of materials (for loops)".
 Several plans can be added one after another. A later plan knows what the earlier ones will
 make and use up, so two plans never count on the same ore. A step with an "only if" counts
-when it would be taken by what the bank holds by its turn.
+when it would be taken by what the bank holds by its turn. With "Add at the top" a plan goes
+before the other steps, so it counts only what runs now.
 The planner only uses what you can do now: when a faster recipe needs something you have not
 unlocked (Headless Bolts from Ironsteel Bars), it takes the one you can do (from Iron Bars).
 Yellow lines are items to bring yourself: no skill makes them (monster drops, shop items),
@@ -585,16 +600,18 @@ ONLY IF
 turn comes and it does not hold, the step is not taken this round and the queue goes on with
 the next one. For example, in one loop that makes every kind of bar: mine coal only if Mining
 is level 85+, so no coal is mined for Dragonite Bars before you can mine the ore.
-  - Six kinds: "a skill is at least level" and "a skill is below level" (every skill, and
+  - Seven kinds: "a skill is at least level" and "a skill is below level" (every skill, and
     Agility's techniques); "the bank holds at least" and "the bank holds fewer than" a number
-    of an item; and two that compare two items in the bank: "the bank holds fewer [item] than
-    [item]" and "the bank holds at least as many [item] as [item]".
-  - The last two make a pair that takes turns, round after round: make 1,000 Air Runes only
-    if the bank holds fewer Air Runes than Earth Runes, and 1,000 Earth Runes only if it holds
-    at least as many Air Runes as Earth Runes. On a tie the second step is taken, so the loop
-    never stops there. Two steps that both say "fewer ... than" are both not taken on a tie,
-    and a round in which nothing is taken ends the queue. Both steps can run in one round: the
-    Air Runes made by the first can turn the comparison before the second one's turn.
+    of an item; two that compare two items in the bank: "the bank holds fewer [item] than
+    [item]" and "the bank holds at least as many [item] as [item]"; and "the wallet holds at
+    least" an amount of a currency (see CURRENCY).
+  - The two that compare two items make a pair that takes turns, round after round: make 1,000
+    Air Runes only if the bank holds fewer Air Runes than Earth Runes, and 1,000 Earth Runes
+    only if it holds at least as many Air Runes as Earth Runes. On a tie the second step is
+    taken, so the loop never stops there. Two steps that both say "fewer ... than" are both
+    not taken on a tie, and a round in which nothing is taken ends the queue. Both steps can
+    run in one round: the Air Runes made by the first can turn the comparison before the
+    second one's turn.
   - Next to it you see the number now and whether it holds ("now 61: not met"; for two items
     "now 800 vs 1,000: met").
   - It is looked at once, when the step's turn comes. A step that has started is never
@@ -610,7 +627,23 @@ is level 85+, so no coal is mined for Dragonite Bars before you can mine the ore
     working on (that step trains the skill or makes the item) waits for it first. The other
     kinds are simply looked at when the step's turn comes.
   - A round in which nothing at all could be taken still ends the queue, as before.
-  - It is kept in saved queues and share codes (AQ8:..., or AQ9:... with the kinds 0.20.0 added).
+  - It is kept in saved queues and share codes (AQ8:..., or AQ9:... with the kinds 0.20.0 added,
+    or AQ14:... with a currency).
+
+
+CURRENCY
+--------
+"I have this much currency" is a goal like the others: pick the amount and the currency (every
+currency of the game: gold, Slayer Coins, Prayer Points...), e.g. thieve until you have
+10,000,000 gold, or fight slayer tasks until you have 50,000 Slayer Coins.
+  - It reads the wallet, so all of it counts: what the step earns, sales, and what you had
+    before. Already there when the step's turn comes: the step is done at once.
+  - It also works as an "or" goal, as "only if" ("the wallet holds at least", e.g. take a step
+    only if the wallet holds 1,000,000+ gold) and in "Stop the whole queue when".
+  - Side by side, a step whose "only if" is about a currency does not wait for an earlier
+    step: it comes from too many places to tell which step brings it.
+  - A currency your game does not have (a code from another version): the step is skipped,
+    an "or" goal for it never ends the step, and an "only if" for it is never met.
 
 
 MASTERY TASKS
@@ -629,9 +662,9 @@ fish at Deep Blue until the task "Catch Deep Blue 8,000 times" is complete.
   - Next to each task you see how far it has come ("1,234 / 2,500", or a percent).
   - Tasks you have done are dimmed. You can still pick one (for a share code or another
     character), but a step waiting for it ends at once.
-  - A task's extra conditions follow in brackets ("using Melee", "enemies of combat level
-    1-9"). The step only ends when the game marks the task complete, so let the step do
-    what the task asks.
+  - A task reads as it does in the game's Mastery Guild ("Cut 2,000 Yew Tree"). Its extra
+    conditions are part of it ("... while Enemy Combat Level is 1-9"). The step only ends
+    when the game marks the task complete, so let the step do what the task asks.
   - It also works as the second goal ("or"), and in "Stop the whole queue when", where the
     list holds every skill's tasks with the skills of the queue on top.
   - The queue only reads the task. The game does the counting, also while it is closed.
@@ -696,11 +729,11 @@ then takes over (or the saved queue under "When the queue ends, go on with").
   - "I own this many of an item": e.g. thieve, fish and cook round after round until 1
     Bandit Gloves is in the bank, then stop.
   - "a skill reaches this level", "only this many of an item are left", "a mastery task is
-    complete" (see MASTERY TASKS).
+    complete" (see MASTERY TASKS), "I have this much currency" (see CURRENCY).
   - "never: the steps decide" switches it off (the queue ends when its steps are done, as
     before).
-  - Pick the kind first, then the item or skill. Until you pick one the queue has no stop of
-    its own, so nothing left over from before can stop it by surprise.
+  - Pick the kind first, then the item, skill or currency. Until you pick one the queue has
+    no stop of its own, so nothing left over from before can stop it by surprise.
   - Already reached when you set it or press Start: the window says so, and the queue stops
     or does not start ("at once"), or does this one round ("when a round is over").
   - A sale or an equip step that brings you there ends the queue at once: the next step does
@@ -733,12 +766,14 @@ Press "Saved queues" at the top of the window.
     goal, AQ7:...; with a step's "only if", AQ8:...; with "below", "fewer than" or two items
     compared in it, AQ9:...; with a bait for Fishing, AQ10:...; with an Unequip step,
     AQ11:...; with a loadout for each monster, AQ12:...; with an Open step, a "Run a saved
-    queue, then come back" step or plan steps that recheck their number, AQ13:...). Paste it
-    in a chat. A version older than 0.10 cannot read an AQ2 code, one older than 0.12 an AQ3
-    code, one older than 0.13 an AQ4 code, one older than 0.15 an AQ5 code, one older than
-    0.17 an AQ6 code, one older than 0.18 an AQ7 code, one older than 0.19 an AQ8 code, one
-    older than 0.20 an AQ9 code, one older than 0.21 an AQ10 code, one older than 0.22 an AQ11
-    code, one older than 0.23 an AQ12 code and one older than 0.24 an AQ13 code: it
+    queue, then come back" step or plan steps that recheck their number, AQ13:...; with a
+    currency as a goal, an "only if" or the stop, AQ14:...; with a hunt's own trap or bait,
+    AQ15:...; with both kinds, AQ16:...). Paste it in a chat. A version older than 0.10 cannot
+    read an AQ2 code, one older than 0.12 an AQ3 code, one older than 0.13 an AQ4 code, one
+    older than 0.15 an AQ5 code, one older than 0.17 an AQ6 code, one older than 0.18 an AQ7
+    code, one older than 0.19 an AQ8 code, one older than 0.20 an AQ9 code, one older than 0.21
+    an AQ10 code, one older than 0.22 an AQ11 code, one older than 0.23 an AQ12 code, one older
+    than 0.24 an AQ14 or AQ15 code and one older than 0.26 an AQ13 or AQ16 code: it
     refuses it instead of running the queue without those parts. A code made by a newer version
     than yours says so: update the mod to read it.
   - To use somebody's code: paste it into the box and press Import, then Load it.
@@ -836,17 +871,30 @@ GOOD TO KNOW
   count what your character wears and what the toolbelts hold. A loop "get 5 Lockpicks only
   if the bank holds none, equip them, open a chest" then gets no more while the last ones are
   still equipped. Untick it to count only the bank. The planner counts only the bank.
-- With the Multitask mod and a free slot, what you keep running yourself (a fight next to
-  the queue's smithing) goes on while the queue moves from one step to the next; it is no
-  longer stopped and started again from the beginning.
+- With the Multitask mod's slots on, what you keep running yourself (a fight next to the
+  queue's smithing) goes on while the queue moves from one step to the next; it is no
+  longer stopped and started again from the beginning. Without a free slot a step that
+  starts stops only your oldest action (since 0.25.1).
 - Sacrificial Anvil: when the recipe you pick has the game's anvil switch (and you have it
   unlocked), a "Sacrificial Anvil" box shows next to it. Ticked, that step switches the
   anvil on when it starts; unticked, it switches it off. So one step can smith with the
   anvil and the next without. Steps show "(Sacrificial Anvil)" in their name.
-- Hunting: the step uses the trap chosen on the Hunting page; when none is chosen, or it is
-  used up, it takes a trap the bank holds by itself. A plan counts the traps a hunt uses
-  up and adds a step that makes them first (Fur Camo Hat: make the traps, hunt the fur,
-  craft the hat).
+- Hunting: unless the step picks its own trap (see the next point), it uses the trap chosen
+  on the Hunting page; when none is chosen, or it is used up, it takes a trap the bank holds
+  by itself. A plan counts the traps a hunt uses up and adds a step that makes them first
+  (Fur Camo Hat: make the traps, hunt the fur, craft the hat).
+- Hunting trap and bait: a hunt step has a trap list and, for an animal that takes bait, a
+  bait list next to it. "Trap as set" uses the trap chosen on the Hunting page (with none
+  chosen, or none left, a trap the bank holds); "Bait as set" leaves the bait box as it is.
+  A trap picked there is the only one the step uses: it is skipped when the bank has none,
+  and ends ("done: out of ...") when they run out, instead of the game swapping to another
+  trap. "No trap" hunts without one, where the game allows it. "[bait]: on" skips the step
+  when the bank has no bait for it and ends it when the bait runs out, instead of hunting on
+  without; "[bait]: off" hunts without bait. When an earlier step makes the trap or bait the
+  step ran out of, it waits for that. The choices are set on the Hunting page as the step
+  starts, stay in saved queues and share codes (AQ15:...), and show in the step's name.
+  For a step that picked its own trap or bait, changing that on the Hunting page while the
+  step runs pauses the queue.
 - Agility needs a path chosen on the skill's own page first.
 - The queue is remembered per character in "queue.json" next to the mod.
 - With side by side switched off, the Multitask mod keeps what you were doing before
@@ -866,6 +914,10 @@ Lizlet found the Astral ring that the queue should not have made, and MrTimcakes
 fishing bait. Thank you!
 The Unequip step (0.22.0) was asked for by rmobis on Nexus. Thank you!
 The loadout for each monster (0.23.0) was asked for on Nexus. Thank you!
+Currencies as a goal, an "only if" and the queue's stop, and a hunt step's own trap and bait
+(0.24.0) were made by Pdiddy973 on GitHub, who also fixed everything the reviews found.
+Thank you!
+"Add at the top" and "Move to top" (0.25.0) were asked for by TiberXtreme on Nexus. Thank you!
 Running a saved queue and coming back, plans to a mastery task, "doubles don't count", materials
 that are rechecked when each step starts, the Open step and the planner's chests, survey finds, bait and
 "made with" (0.24.0) were asked for by Drakorex on Discord too.

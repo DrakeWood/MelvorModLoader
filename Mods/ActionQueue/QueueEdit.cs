@@ -405,7 +405,7 @@ public static partial class Queue
     /// <summary>An "only if" as the forecast sees it: null when it reads an item whose number is only a guess.</summary>
     static bool? WouldHold(Game game, Forecast f, Goal c)
     {
-        if (IfIsLevel(c.Until)) return IfHolds(game, c);
+        if (IfReadsNow(c.Until)) return IfHolds(game, c);
         if (f.Unsure.Contains(c.Subject) || IfIsRelative(c.Until) && f.Unsure.Contains(c.Than ?? "")) return null;
         if (ItemOf(game, c.Subject) == null || IfIsRelative(c.Until) && ItemOf(game, c.Than ?? "") == null) return false;   // (something this game lacks never holds)
         return Holds(c.Until, Have(game, f, c.Subject), IfIsRelative(c.Until) ? Have(game, f, c.Than ?? "") : c.Amount);
@@ -464,7 +464,7 @@ public static partial class Queue
         {
             // No plain end: what it makes and uses is not judged from here on.
             f.Unsure.Add(product);
-            foreach (var c in m.Costs) f.Unsure.Add(c.Item.Id);
+            foreach (string id in UsedBy(game, step, m)) f.Unsure.Add(id);   // (a hunt: also its own trap and bait)
             return;
         }
         bool exact = !maybe && !step.HasOthers;
@@ -487,6 +487,10 @@ public static partial class Queue
         double gained = Have(game, f, product) + possible * m.PerAction;
         f.Stock[product] = step.Until == Until.Item && product == step.Subject ? Math.Min(gained, Math.Max(step.Amount, Have(game, f, product))) : gained;
     }
+
+    /// <summary>What a step uses up: a hunt its own trap and bait (its maker's trap is any one), anything else its costs.</summary>
+    static IEnumerable<string> UsedBy(Game game, Step s, Maker m) => s.Entity == HuntingId && Targets.Find(game, s.Entity) is { } hunt
+        ? Targets.Ingredients(hunt, s.Target) : m.Costs.Select(c => c.Item.Id);
 
     /// <summary>The XP a level step still needs, starting where the level steps before it for the same skill end.</summary>
     static double XpLeft(Forecast f, GamesByMalcs.Melvor2.Components.Experience.ExperienceComponent skill, Step step)
@@ -518,9 +522,12 @@ public static partial class Queue
                 {
                     if (MakerFor(game, other) is not { } om) { f.Lost = true; continue; }
                     foreach (Item made in MakesOf(other)) f.Unsure.Add(made.Id);
-                    foreach (var c in om.Costs) f.Unsure.Add(c.Item.Id);
+                    foreach (string id in UsedBy(game, other, om)) f.Unsure.Add(id);
                 }
-                Foresee(game, Steps.Where(s => LaneOf(s) == lane), thisRound: true, warn: true, f);
+                // (0.25.0, Gemini) A step that runs now comes first, also when a step was put above it ("Add at the top", a move):
+                // it finishes before that one starts, so what it makes counts for it. Not in a paused queue (Start goes from the top).
+                bool running = Running;
+                Foresee(game, Steps.Where(s => LaneOf(s) == lane).OrderBy(s => running && s.Run == RunState.Running ? 0 : 1), thisRound: true, warn: true, f);
                 foreach (var (step, line) in f.Short) found[step] = line;
             }
         }

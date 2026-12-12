@@ -1403,7 +1403,8 @@ public static class Planner
         return null;
     }
 
-    static List<Step> StepsFor(PlanResult plan, int lane, bool sell, bool skipWhenEnough, bool follow)
+    /// <summary>The steps <see cref="AddToQueue"/> adds, without adding them (the window puts them at the end or the top).</summary>
+    public static List<Step> StepsFor(PlanResult plan, int lane = 1, bool sell = false, bool skipWhenEnough = false, bool follow = false)
     {
         sell &= !plan.UseUp;   // (what is used up is not sold, nor offered on the anvil)
         // "Then sell them" for a recipe with the Sacrificial Anvil (Smithing) or Astral Offerings (Beastcrafting) unlocked
