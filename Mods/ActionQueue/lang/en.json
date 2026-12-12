@@ -477,6 +477,7 @@
   "window.call_note": "runs this saved queue once every step before it is over (again, until the goal is reached), then comes back to the step after this one",
   "window.cancel": "Cancel",
   "window.cannot_told": "cannot be told",
+  "window.chain.tip": "Pick a skill and how far you want it, then choose what to do in each range of levels. One step per range is added.",
   "window.change_lane": "Change lane",
   "window.choice.call": "Run a saved queue, then come back",
   "window.choice.equip": "Equip",

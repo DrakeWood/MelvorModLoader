@@ -157,6 +157,36 @@ internal static class Catalog
         return list;
     }
 
+    /// <summary>The skill's own level a target needs (0: none); another skill's level is not counted.</summary>
+    static int OwnLevelNeeded(ConditionGroup? req, GameEntity skill)
+    {
+        if (req == null) return 0;
+        int most = 0;
+        foreach (LevelCondition level in req.Conditions.OfType<LevelCondition>())
+        {
+            GameEntity? of = level.Component?.Entity;
+            if (of == null || ReferenceEquals(of, skill)) most = Math.Max(most, level.Level);
+        }
+        return most;
+    }
+
+    /// <summary>
+    /// For the level chain: only what the skill can do at <paramref name="level"/> or lower (what needs more is left out),
+    /// the highest level needed first, in one flat list with the level as the note.
+    /// </summary>
+    public static List<PickEntry<Target>> ForLevel(Game game, GameEntity skill, ActionComponent action, int level)
+    {
+        List<Info> infos;
+        try { infos = Infos(game, action); }
+        catch (Exception e) { Queue.Log($"Catalog: {skill.DisplayName.Text} could not be read: {e.Message}"); return new List<PickEntry<Target>>(); }
+        Texture2D? skillIcon = Usable(skill.Icon) ? skill.Icon : null;
+        return infos.Where(i => i.Shown).Select(i => (Info: i, Needs: OwnLevelNeeded(i.Requirements, skill))).Where(x => x.Needs <= level)
+            .OrderByDescending(x => x.Needs).ThenBy(x => x.Info.Target.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(x => new PickEntry<Target>(Key(x.Info.Target), x.Info.Target.Name, x.Info.Target, Icon: Usable(x.Info.Icon) ? x.Info.Icon : Targets.Product(action, x.Info.Target)?.Icon is { } made && Usable(made) ? made : skillIcon,
+                Hint: x.Needs > 0 ? Lang.F("catalog.lv", "Lv {level}", ("level", x.Needs)) : ""))
+            .ToList();
+    }
+
     /// <summary>False for no picture, and for the game's own "missing artwork" placeholder.</summary>
     static bool Usable(Texture2D? t) => t != null && !(t.ResourcePath ?? "").Contains("missing_artwork", StringComparison.OrdinalIgnoreCase);
 
